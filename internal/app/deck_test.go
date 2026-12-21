@@ -105,10 +105,16 @@ func TestDeckActionBar(t *testing.T) {
 	})
 
 	t.Run("narrow terminals get key-only chips", func(t *testing.T) {
-		m := readyDeck(t, 30, 30)
+		m := readyDeck(t, 50, 30)
 		bar := ansi.Strip(m.renderStatusBar())
 		assert.Contains(t, bar, "F1")
 		assert.NotContains(t, bar, "Help")
+	})
+
+	t.Run("very narrow terminals keep Help, Commands and Quit", func(t *testing.T) {
+		m := readyDeck(t, 20, 30)
+		got := ids(m.deckBarCommandsShown())
+		assert.Equal(t, []string{"help", "palette", "quit"}, got)
 	})
 
 	t.Run("hitboxes match the rendered chips", func(t *testing.T) {
@@ -117,8 +123,14 @@ func TestDeckActionBar(t *testing.T) {
 		_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
 		require.NotEmpty(t, boxes)
 		for _, b := range boxes {
+			c, ok := m.deckCommand(b.id)
+			require.True(t, ok)
+			want := c.keyLabel
+			if want == "" {
+				want = c.short
+			}
 			chip := bar[b.start:b.end]
-			assert.True(t, strings.HasPrefix(chip, " F"), "chip %q starts with its key", chip)
+			assert.True(t, strings.HasPrefix(chip, " "+want), "chip %q starts with %q", chip, want)
 		}
 	})
 }
@@ -128,30 +140,30 @@ func TestDeckActionBarClicks(t *testing.T) {
 		nm, _ := m.Update(tea.MouseClickMsg{X: x, Y: m.height - 1, Button: tea.MouseLeft})
 		return nm.(Model)
 	}
-	center := func(m Model, id deckActionID) int {
+	center := func(m Model, id string) int {
 		_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
 		for _, b := range boxes {
 			if b.id == id {
 				return (b.start + b.end) / 2
 			}
 		}
-		t.Fatalf("action %d not in bar", id)
+		t.Fatalf("action %s not in bar", id)
 		return 0
 	}
 
 	t.Run("click Help opens help", func(t *testing.T) {
 		m := readyDeck(t, 120, 40)
-		assert.True(t, click(m, center(m, deckActionHelp)).showHelp)
+		assert.True(t, click(m, center(m, "help")).showHelp)
 	})
 
 	t.Run("click View focuses the viewer", func(t *testing.T) {
 		m := readyDeck(t, 120, 40)
-		assert.Equal(t, PanelContent, click(m, center(m, deckActionView)).focus)
+		assert.Equal(t, PanelContent, click(m, center(m, "view")).focus)
 	})
 
 	t.Run("click Quit asks to quit", func(t *testing.T) {
 		m := readyDeck(t, 120, 40)
-		assert.True(t, click(m, center(m, deckActionQuit)).showQuit)
+		assert.True(t, click(m, center(m, "quit")).showQuit)
 	})
 
 	t.Run("click between chips does nothing", func(t *testing.T) {
@@ -161,4 +173,15 @@ func TestDeckActionBarClicks(t *testing.T) {
 		assert.False(t, after.showHelp)
 		assert.Equal(t, m.focus, after.focus)
 	})
+}
+
+// deckBarCommandsShown lists the commands that actually fit in the bar.
+func (m Model) deckBarCommandsShown() []deckCommand {
+	_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
+	var out []deckCommand
+	for _, b := range boxes {
+		c, _ := m.deckCommand(b.id)
+		out = append(out, c)
+	}
+	return out
 }

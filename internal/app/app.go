@@ -108,6 +108,11 @@ type Model struct {
 
 	// DirectoryDeck mode (dk): visible F-key action bar, no AI pane
 	deck bool
+
+	// Command palette (dk only)
+	showPalette  bool
+	paletteInput textinput.Model
+	paletteIndex int
 }
 
 // New creates a new application model with the original Vibe Commander behaviour.
@@ -476,6 +481,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleAIDialog(msg)
 		}
 
+		// dk: command palette
+		if m.deck && m.showPalette {
+			return m.handlePaletteKey(msg)
+		}
+		if m.deck && msg.String() == "ctrl+p" && m.focus != PanelMiniBuffer {
+			return m.openPalette()
+		}
+
 		// Handle global keys
 		switch {
 		case key.Matches(msg, m.keys.Quit):
@@ -779,10 +792,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Handle mouse clicks to focus panes and interact with content
 		mouse := msg.Mouse()
 		if mouse.Button == tea.MouseLeft {
-			// dk: clicks on the bottom action bar run that action
+			// dk: dialogs and the bottom action bar are clickable
+			if m.deck && m.showQuit {
+				return m.deckQuitClick(mouse.X, mouse.Y)
+			}
+			if m.deck && m.showPalette {
+				return m.paletteClick(mouse.X, mouse.Y)
+			}
 			if m.deck && mouse.Y == m.height-1 {
-				if id, ok := m.deckActionAt(mouse.X); ok {
-					return m.runDeckAction(id)
+				if id, ok := m.deckBarCommandAt(mouse.X); ok {
+					return m.runDeckCommand(id)
 				}
 				return m, nil
 			}
@@ -1026,6 +1045,14 @@ func (m Model) View() tea.View {
 	// Show help overlay if active
 	if m.showHelp {
 		v := tea.NewView(m.renderHelpOverlay(view))
+		v.AltScreen = true
+		v.MouseMode = tea.MouseModeCellMotion
+		return v
+	}
+
+	// dk: command palette
+	if m.showPalette {
+		v := tea.NewView(m.renderPalette())
 		v.AltScreen = true
 		v.MouseMode = tea.MouseModeCellMotion
 		return v

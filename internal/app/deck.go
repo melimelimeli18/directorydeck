@@ -2,18 +2,24 @@ package app
 
 // DirectoryDeck (dk) mode.
 //
-// dk runs the same app as vc with three differences:
-//   - every main action is shown in a bottom bar with its F-key and can be clicked,
-//   - the help overlay is grouped by task instead of being a key list,
+// dk runs the same app as vc, with these differences:
+//   - every main action is in a bottom bar, labelled with its key, and can be clicked,
+//   - Ctrl+P opens a command palette: type a word ("push", "simpan") and press Enter,
+//   - help is grouped by task instead of being a key list,
 //   - the AI pane is turned off, because agents run in Herdr next to dk.
+//
+// The bar, the palette and the click handling all read from one command list
+// (deckCommands), so they can never disagree about what exists.
 
 import (
+	"math"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/avitaltamir/vibecommander/internal/components/gitpanel"
 	"github.com/avitaltamir/vibecommander/internal/theme"
 )
 
@@ -23,30 +29,137 @@ type Options struct {
 	Deck bool
 }
 
-// deckActionID identifies an action in the dk action bar.
-type deckActionID int
+// deckCommand is one thing the user can do. It shows up in the palette when
+// enabled, and in the bottom bar too when inBar says so.
+type deckCommand struct {
+	id       string
+	title    string   // palette text, e.g. "Show or hide Git panel"
+	short    string   // bar label, e.g. "Git"
+	keyLabel string   // key shown on the chip, e.g. "F4"; empty for click/palette-only
+	keywords []string // extra words the palette matches, English and Indonesian
 
-const (
-	deckActionHelp deckActionID = iota
-	deckActionFiles
-	deckActionView
-	deckActionGit
-	deckActionQuit
-)
-
-// deckAction is one entry of the action bar.
-type deckAction struct {
-	id     deckActionID
-	key    string          // label shown on the key chip, e.g. "F1"
-	label  string          // what the action does, e.g. "Help"
-	press  tea.KeyPressMsg // key press that a click is translated into
-	active bool            // highlighted because it is the current state
+	enabled func(m Model) bool // nil = always
+	inBar   func(m Model) bool // nil = never
+	active  func(m Model) bool // highlighted in the bar
+	run     func(m Model) (tea.Model, tea.Cmd)
 }
 
-// deckHitbox is the clickable column range of one action, in screen cells.
-type deckHitbox struct {
-	id         deckActionID
-	start, end int // [start, end)
+func (c deckCommand) isEnabled(m Model) bool { return c.enabled == nil || c.enabled(m) }
+
+// pressKey runs a command by replaying its key press, so a click,
+// a palette pick and a key press always do exactly the same thing.
+func pressKey(k tea.KeyPressMsg) func(Model) (tea.Model, tea.Cmd) {
+	return func(m Model) (tea.Model, tea.Cmd) { return m.Update(k) }
+}
+
+func always(Model) bool      { return true }
+func inRepo(m Model) bool    { return m.isGitRepo }
+func hasStaged(m Model) bool { return m.isGitRepo && m.gitPanel.StagedCount() > 0 }
+func canStage(m Model) bool {
+	return m.isGitRepo && (m.focus == PanelFileTree || m.focus == PanelGitPanel)
+}
+
+// deckCommands is the single list of dk commands, in bar order.
+func deckCommands() []deckCommand {
+	return []deckCommand{
+		{
+			id: "help", title: "Help: what can I do here?", short: "Help", keyLabel: "F1",
+			keywords: []string{"keys", "shortcuts", "bantuan", "tolong"},
+			inBar:    always, active: func(m Model) bool { return m.showHelp },
+			run: pressKey(tea.KeyPressMsg{Code: tea.KeyF1}),
+		},
+		{
+			id: "files", title: "Go to the file list", short: "Files", keyLabel: "F2",
+			keywords: []string{"tree", "folder", "browse", "berkas", "daftar"},
+			inBar:    always, active: func(m Model) bool { return m.focus == PanelFileTree },
+			run: pressKey(tea.KeyPressMsg{Code: tea.KeyF2}),
+		},
+		{
+			id: "view", title: "Go to the viewer (again for full screen)", short: "View", keyLabel: "F3",
+			keywords: []string{"open", "read", "fullscreen", "lihat", "baca"},
+			inBar:    always, active: func(m Model) bool { return m.focus == PanelContent },
+			run: pressKey(tea.KeyPressMsg{Code: tea.KeyF3}),
+		},
+		{
+			id: "git", title: "Show or hide the Git panel", short: "Git", keyLabel: "F4",
+			keywords: []string{"changes", "status", "diff", "perubahan"},
+			enabled:  inRepo, inBar: inRepo, active: func(m Model) bool { return m.gitPanelVisible },
+			run: pressKey(tea.KeyPressMsg{Code: tea.KeyF4}),
+		},
+		{
+			id: "stage", title: "Stage or unstage the selected file", short: "Stage", keyLabel: "Space",
+			keywords: []string{"add", "unstage", "tambah", "pilih"},
+			enabled:  canStage, inBar: canStage,
+			run: pressKey(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}),
+		},
+		{
+			id: "commit", title: "Commit staged files", short: "Commit",
+			keywords: []string{"save", "message", "simpan", "komit"},
+			enabled:  hasStaged, inBar: hasStaged,
+			run: func(m Model) (tea.Model, tea.Cmd) {
+				return m.Update(gitpanel.OpenCommitMsg{})
+			},
+		},
+		{
+			id: "search", title: "Search files by name", keyLabel: "/",
+			keywords: []string{"find", "filter", "cari"},
+			run: func(m Model) (tea.Model, tea.Cmd) {
+				nm, cmd := m.setFocus(PanelFileTree)
+				nm2, cmd2 := nm.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+				return nm2, tea.Batch(cmd, cmd2)
+			},
+		},
+		{
+			id: "terminal", title: "Show or hide a terminal", keyLabel: "Alt+3",
+			keywords: []string{"shell", "console", "command line"},
+			run:      pressKey(tea.KeyPressMsg{Code: '3', Mod: tea.ModAlt}),
+		},
+		{
+			id: "theme", title: "Change theme", keyLabel: "Alt+T",
+			keywords: []string{"color", "colour", "dark", "tema", "warna"},
+			run:      pressKey(tea.KeyPressMsg{Code: 't', Mod: tea.ModAlt}),
+		},
+		{
+			id: "wider", title: "Make the file list wider", keyLabel: "Alt+]",
+			keywords: []string{"resize", "panel", "lebar"},
+			run:      pressKey(tea.KeyPressMsg{Code: ']', Mod: tea.ModAlt}),
+		},
+		{
+			id: "narrower", title: "Make the file list narrower", keyLabel: "Alt+[",
+			keywords: []string{"resize", "panel", "sempit"},
+			run:      pressKey(tea.KeyPressMsg{Code: '[', Mod: tea.ModAlt}),
+		},
+		{
+			id: "palette", title: "Find a command", short: "Commands", keyLabel: "Ctrl+P",
+			inBar: always,
+			run:   func(m Model) (tea.Model, tea.Cmd) { return m.openPalette() },
+		},
+		{
+			id: "quit", title: "Quit DirectoryDeck", short: "Quit", keyLabel: "F10",
+			keywords: []string{"exit", "close", "keluar", "tutup"},
+			inBar:    always,
+			run:      pressKey(tea.KeyPressMsg{Code: tea.KeyF10}),
+		},
+	}
+}
+
+// deckCommand looks a command up by id.
+func (m Model) deckCommand(id string) (deckCommand, bool) {
+	for _, c := range deckCommands() {
+		if c.id == id {
+			return c, true
+		}
+	}
+	return deckCommand{}, false
+}
+
+// runDeckCommand runs a command if it can run right now.
+func (m Model) runDeckCommand(id string) (tea.Model, tea.Cmd) {
+	c, ok := m.deckCommand(id)
+	if !ok || !c.isEnabled(m) {
+		return m, nil
+	}
+	return c.run(m)
 }
 
 // deckKeyMap adds F-keys to the default bindings and disables the AI keys.
@@ -71,68 +184,106 @@ func addKey(b key.Binding, k, helpKey, helpDesc string) key.Binding {
 	)
 }
 
-// deckActions lists the actions shown in the bar, in order.
-// Only actions that work right now are listed: no buttons for features that don't exist yet.
-func (m Model) deckActions() []deckAction {
-	actions := []deckAction{
-		{id: deckActionHelp, key: "F1", label: "Help", press: tea.KeyPressMsg{Code: tea.KeyF1}, active: m.showHelp},
-		{id: deckActionFiles, key: "F2", label: "Files", press: tea.KeyPressMsg{Code: tea.KeyF2}, active: m.focus == PanelFileTree},
-		{id: deckActionView, key: "F3", label: "View", press: tea.KeyPressMsg{Code: tea.KeyF3}, active: m.focus == PanelContent},
-	}
-	if m.isGitRepo {
-		actions = append(actions, deckAction{
-			id: deckActionGit, key: "F4", label: "Git", press: tea.KeyPressMsg{Code: tea.KeyF4}, active: m.gitPanelVisible,
-		})
-	}
-	actions = append(actions, deckAction{
-		id: deckActionQuit, key: "F10", label: "Quit", press: tea.KeyPressMsg{Code: tea.KeyF10},
-	})
-	return actions
+// ---------------------------------------------------------------------------
+// Bottom bar
+
+// deckHitbox is the clickable column range of one bar chip, in screen cells.
+type deckHitbox struct {
+	id         string
+	start, end int // [start, end)
 }
 
-// deckBarLayout renders the action chips and returns where each one sits.
+// deckBarCommands lists the commands shown in the bar right now.
+func (m Model) deckBarCommands() []deckCommand {
+	var out []deckCommand
+	for _, c := range deckCommands() {
+		if c.inBar != nil && c.inBar(m) && c.isEnabled(m) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// deckBarDropOrder is the order in which chips are left out when the bar is
+// too narrow even with key-only chips. Help, Commands and Quit always stay:
+// with those three, everything else can still be reached.
+var deckBarDropOrder = []string{"commit", "stage", "git", "view", "files"}
+
+// deckBarLayout renders the chips and returns where each one sits.
 // The bar has one cell of left padding (theme.StatusBarStyle), so chips start at x=1.
-// When the full labels don't fit in maxWidth, it falls back to key-only chips.
+// When full labels don't fit in maxWidth it uses key-only chips, then leaves
+// out the least important chips.
 func (m Model) deckBarLayout(maxWidth int) (string, []deckHitbox) {
-	actions := m.deckActions()
-	for _, compact := range []bool{false, true} {
-		var b strings.Builder
-		var boxes []deckHitbox
-		x := 1 // left padding of the bar
-		for i, a := range actions {
-			if i > 0 {
-				b.WriteString("  ")
-				x += 2
-			}
-			chip := renderDeckChip(a, compact)
-			w := lipgloss.Width(chip)
-			boxes = append(boxes, deckHitbox{id: a.id, start: x, end: x + w})
-			b.WriteString(chip)
-			x += w
+	cmds := m.deckBarCommands()
+
+	if bar, boxes, w := m.layoutChips(cmds, false); w <= maxWidth {
+		return bar, boxes
+	}
+	for _, drop := range append([]string{""}, deckBarDropOrder...) {
+		if drop != "" {
+			cmds = withoutCommand(cmds, drop)
 		}
-		if x-1 <= maxWidth || compact {
-			return b.String(), boxes
+		if bar, boxes, w := m.layoutChips(cmds, true); w <= maxWidth {
+			return bar, boxes
 		}
 	}
-	return "", nil
+	bar, boxes, _ := m.layoutChips(cmds, true)
+	return bar, boxes
 }
 
-// renderDeckChip renders "F1 Help" with the key as a filled tag.
-func renderDeckChip(a deckAction, compact bool) string {
+// layoutChips renders chips separated by two spaces and returns the total width.
+func (m Model) layoutChips(cmds []deckCommand, compact bool) (string, []deckHitbox, int) {
+	var b strings.Builder
+	var boxes []deckHitbox
+	x := 1 // left padding of the bar
+	for i, c := range cmds {
+		if i > 0 {
+			b.WriteString("  ")
+			x += 2
+		}
+		active := c.active != nil && c.active(m)
+		chip := renderDeckChip(c.keyLabel, c.short, active, compact)
+		w := lipgloss.Width(chip)
+		boxes = append(boxes, deckHitbox{id: c.id, start: x, end: x + w})
+		b.WriteString(chip)
+		x += w
+	}
+	return b.String(), boxes, x - 1
+}
+
+func withoutCommand(cmds []deckCommand, id string) []deckCommand {
+	out := cmds[:0:0]
+	for _, c := range cmds {
+		if c.id != id {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// renderDeckChip renders "F1 Help": the key as a filled tag, then the label.
+// A command without a key is drawn as a single filled button.
+func renderDeckChip(keyLabel, label string, active, compact bool) string {
 	keyStyle := lipgloss.NewStyle().
 		Foreground(theme.VoidPurple).
 		Background(theme.CyberCyan).
 		Bold(true).
 		Padding(0, 1)
 	labelStyle := lipgloss.NewStyle().Foreground(theme.Silver)
-	if a.active {
+	if active {
 		keyStyle = keyStyle.Background(theme.MagentaBlaze)
 		labelStyle = labelStyle.Foreground(theme.MagentaBlaze).Bold(true)
 	}
-	if compact {
-		return keyStyle.Render(a.key)
+	if keyLabel == "" {
+		return keyStyle.Background(theme.MatrixGreen).Render(label)
 	}
-	return keyStyle.Render(a.key) + " " + labelStyle.Render(a.label)
+	if compact {
+		if keyLabel == "Ctrl+P" {
+			keyLabel = "^P"
+		}
+		return keyStyle.Render(keyLabel)
+	}
+	return keyStyle.Render(keyLabel) + " " + labelStyle.Render(label)
 }
 
 // renderActionBar renders the dk bottom bar: actions on the left, branch on the right.
@@ -172,26 +323,31 @@ func (m Model) deckBranchInfo() string {
 	return s
 }
 
-// deckActionAt returns the action under screen column x of the bar.
-func (m Model) deckActionAt(x int) (deckActionID, bool) {
+// deckBarCommandAt returns the command under screen column x of the bar.
+func (m Model) deckBarCommandAt(x int) (string, bool) {
 	_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
 	for _, b := range boxes {
 		if x >= b.start && x < b.end {
 			return b.id, true
 		}
 	}
-	return 0, false
+	return "", false
 }
 
-// runDeckAction runs a clicked action by replaying its key press,
-// so a click and a key press always do exactly the same thing.
-func (m Model) runDeckAction(id deckActionID) (tea.Model, tea.Cmd) {
-	for _, a := range m.deckActions() {
-		if a.id == id {
-			return m.Update(a.press)
+// ---------------------------------------------------------------------------
+// Overlays: help and quit
+
+// overlayOrigin returns the top-left cell of a box centred with lipgloss.Place.
+func (m Model) overlayOrigin(box string) (int, int) {
+	center := func(total, size int) int {
+		gap := total - size
+		if gap <= 0 {
+			return 0
 		}
+		// Same rounding as lipgloss.Place: the larger half goes after the box.
+		return gap - int(math.Round(float64(gap)*0.5))
 	}
-	return m, nil
+	return center(m.width, lipgloss.Width(box)), center(m.height, lipgloss.Height(box))
 }
 
 // renderDeckHelp renders help grouped by what you want to do.
@@ -206,6 +362,9 @@ func (m Model) renderDeckHelp() string {
 
 	lines := []string{
 		title.Render("DIRECTORYDECK · what you can do"),
+		"",
+		head.Render("Don't remember a key?"),
+		row("Ctrl+P", "Type what you want, e.g. \"commit\" or \"tema\""),
 		"",
 		head.Render("Look around"),
 		row("F2", "Go to the file list"),
@@ -236,12 +395,12 @@ func (m Model) renderDeckHelp() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
 }
 
-// renderDeckQuitDialog renders the dk quit confirmation.
-func (m Model) renderDeckQuitDialog() string {
+// deckQuitBox renders the quit dialog box (not yet centred).
+func (m Model) deckQuitBox() string {
 	text := lipgloss.NewStyle().Foreground(theme.Silver)
 	keyS := lipgloss.NewStyle().Foreground(theme.VoidPurple).Background(theme.CyberCyan).Bold(true).Padding(0, 1)
 
-	box := lipgloss.NewStyle().
+	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(theme.MagentaBlaze).
 		Padding(1, 4).
@@ -250,6 +409,33 @@ func (m Model) renderDeckQuitDialog() string {
 			"",
 			keyS.Render("Enter")+text.Render(" Quit    ")+keyS.Render("Esc")+text.Render(" Stay"),
 		))
+}
 
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
+// renderDeckQuitDialog renders the dk quit confirmation.
+func (m Model) renderDeckQuitDialog() string {
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, m.deckQuitBox())
+}
+
+// deckQuitClick handles a click while the quit dialog is open:
+// the left half of the button row quits, the right half stays.
+// A click outside the box closes the dialog.
+func (m Model) deckQuitClick(x, y int) (tea.Model, tea.Cmd) {
+	box := m.deckQuitBox()
+	ox, oy := m.overlayOrigin(box)
+	w, h := lipgloss.Width(box), lipgloss.Height(box)
+
+	if x < ox || x >= ox+w || y < oy || y >= oy+h {
+		m.showQuit = false
+		return m, nil
+	}
+	buttonRow := oy + h - 3 // border, bottom padding, then the button row
+	if y != buttonRow {
+		return m, nil
+	}
+	if x < ox+w/2 {
+		m.saveState()
+		return m, tea.Quit
+	}
+	m.showQuit = false
+	return m, nil
 }
