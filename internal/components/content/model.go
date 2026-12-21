@@ -73,6 +73,14 @@ type (
 		Path string
 	}
 
+	// OpenFileAtMsg opens a file in the plain viewer (never the diff view),
+	// scrolled to a 1-based line, with Highlight marked.
+	OpenFileAtMsg struct {
+		Path      string
+		Line      int
+		Highlight string
+	}
+
 	// LaunchAIMsg requests launching the AI assistant.
 	LaunchAIMsg struct {
 		Command string   // e.g., "claude"
@@ -206,6 +214,16 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.ensureActiveComponentSized()
 		}
 		return m, viewer.LoadFile(msg.Path)
+
+	case OpenFileAtMsg:
+		m.currentPath = msg.Path
+		m.hasFileContent = true
+		if m.mode != ModeViewer {
+			m.lastMode = m.mode
+			m.mode = ModeViewer
+			m.ensureActiveComponentSized()
+		}
+		return m, viewer.LoadFileAt(msg.Path, msg.Line, msg.Highlight)
 
 	case LaunchAIMsg:
 		if m.mode != ModeAI {

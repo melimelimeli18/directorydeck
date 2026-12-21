@@ -28,6 +28,11 @@ type (
 		Path    string
 		Content string
 		Err     error
+
+		// Optional: scroll to this 1-based line and highlight Highlight
+		// (literal, case-insensitive). Used by "search text in files".
+		Line      int
+		Highlight string
 	}
 )
 
@@ -135,6 +140,9 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.clearSearch()
 			m.viewport.SetContent(m.renderContent())
 			m.viewport.GotoTop()
+			if msg.Line > 0 || msg.Highlight != "" {
+				m.goToLine(msg.Line, msg.Highlight)
+			}
 		}
 		return m, nil
 
@@ -529,6 +537,36 @@ func (m Model) highlightSyntax() string {
 	}
 
 	return buf.String()
+}
+
+// LoadFileAt loads a file, then scrolls to line (1-based) and highlights
+// every occurrence of highlight, so n/p jump between them.
+func LoadFileAt(path string, line int, highlight string) tea.Cmd {
+	return func() tea.Msg {
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return FileLoadedMsg{Path: path, Err: err}
+		}
+		return FileLoadedMsg{Path: path, Content: string(content), Line: line, Highlight: highlight}
+	}
+}
+
+// goToLine highlights a literal text and makes line the current match.
+// Without a highlight it only scrolls to the line.
+func (m *Model) goToLine(line int, highlight string) {
+	if highlight != "" {
+		m.performSearch(regexp.QuoteMeta(highlight))
+		m.viewport.SetContent(m.renderContent())
+		for i, l := range m.matchLines {
+			if l == line-1 {
+				m.currentMatch = i
+				break
+			}
+		}
+		m.scrollToCurrentMatch()
+		return
+	}
+	m.viewport.SetYOffset(max(line-1-m.viewport.Height()/2, 0))
 }
 
 // LoadFile loads a file into the viewer.

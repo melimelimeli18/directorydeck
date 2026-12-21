@@ -20,6 +20,7 @@ import (
 	"github.com/avitaltamir/vibecommander/internal/components/terminal"
 	"github.com/avitaltamir/vibecommander/internal/git"
 	"github.com/avitaltamir/vibecommander/internal/layout"
+	"github.com/avitaltamir/vibecommander/internal/search"
 	"github.com/avitaltamir/vibecommander/internal/state"
 	"github.com/avitaltamir/vibecommander/internal/theme"
 	"github.com/fsnotify/fsnotify"
@@ -113,6 +114,18 @@ type Model struct {
 	showPalette  bool
 	paletteInput textinput.Model
 	paletteIndex int
+
+	// Search text in files (dk only)
+	showFind      bool
+	findReady     bool // findInput has been created
+	findInput     textinput.Model
+	findSeq       int    // increases with every new query; stale results are dropped
+	findQuery     string // query of the results shown
+	findRes       search.Result
+	findErr       error
+	findSearching bool
+	findSel       int // selected row
+	findTop       int // first visible row
 }
 
 // New creates a new application model with the original Vibe Commander behaviour.
@@ -481,9 +494,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleAIDialog(msg)
 		}
 
-		// dk: command palette
+		// dk: search panel and command palette
+		if m.deck && m.showFind {
+			return m.handleFindKey(msg)
+		}
 		if m.deck && m.showPalette {
 			return m.handlePaletteKey(msg)
+		}
+		if m.deck && msg.String() == "f5" {
+			return m.openFind()
 		}
 		if m.deck && msg.String() == "ctrl+p" && m.focus != PanelMiniBuffer {
 			return m.openPalette()
@@ -736,6 +755,20 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, cmd)
 		return m, tea.Batch(cmds...)
 
+	case findDebounceMsg:
+		if msg.seq != m.findSeq {
+			return m, nil // the query changed again
+		}
+		return m, m.runFind()
+
+	case findResultMsg:
+		return m.applyFindResult(msg), nil
+
+	case content.OpenFileAtMsg:
+		var cmd tea.Cmd
+		m.content, cmd = m.content.Update(msg)
+		return m, cmd
+
 	case content.OpenFileMsg:
 		// Route to content pane
 		var cmd tea.Cmd
@@ -798,6 +831,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if m.deck && m.showPalette {
 				return m.paletteClick(mouse.X, mouse.Y)
+			}
+			if m.deck && m.showFind {
+				return m.findClick(mouse.X, mouse.Y)
 			}
 			if m.deck && mouse.Y == m.height-1 {
 				if id, ok := m.deckBarCommandAt(mouse.X); ok {
@@ -891,6 +927,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case tea.MouseWheelMsg:
+		if m.deck && m.showFind {
+			return m.findWheel(msg), nil
+		}
 		// Route wheel events to the appropriate panel for scrolling
 		cmd := m.routeMouseToPanel(msg)
 		if cmd != nil {
@@ -1045,6 +1084,14 @@ func (m Model) View() tea.View {
 	// Show help overlay if active
 	if m.showHelp {
 		v := tea.NewView(m.renderHelpOverlay(view))
+		v.AltScreen = true
+		v.MouseMode = tea.MouseModeCellMotion
+		return v
+	}
+
+	// dk: search panel
+	if m.showFind {
+		v := tea.NewView(m.renderFind())
 		v.AltScreen = true
 		v.MouseMode = tea.MouseModeCellMotion
 		return v

@@ -75,7 +75,8 @@ func TestPaletteMatching(t *testing.T) {
 		"keluar": "quit", // Indonesian keyword
 		"tema":   "theme",
 		"help":   "help",
-		"cari":   "search",
+		"cari":   "find",
+		"nama":   "search",
 		"wider":  "wider",
 	}
 	for query, want := range cases {

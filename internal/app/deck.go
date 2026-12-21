@@ -101,8 +101,14 @@ func deckCommands() []deckCommand {
 			},
 		},
 		{
+			id: "find", title: "Search text in all files", short: "Find", keyLabel: "F5",
+			keywords: []string{"grep", "find in files", "content", "text", "cari teks", "isi"},
+			inBar:    always, active: func(m Model) bool { return m.showFind },
+			run:      func(m Model) (tea.Model, tea.Cmd) { return m.openFind() },
+		},
+		{
 			id: "search", title: "Search files by name", keyLabel: "/",
-			keywords: []string{"find", "filter", "cari"},
+			keywords: []string{"filter", "file name", "cari", "nama file"},
 			run: func(m Model) (tea.Model, tea.Cmd) {
 				nm, cmd := m.setFocus(PanelFileTree)
 				nm2, cmd2 := nm.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
@@ -207,7 +213,7 @@ func (m Model) deckBarCommands() []deckCommand {
 // deckBarDropOrder is the order in which chips are left out when the bar is
 // too narrow even with key-only chips. Help, Commands and Quit always stay:
 // with those three, everything else can still be reached.
-var deckBarDropOrder = []string{"commit", "stage", "git", "view", "files"}
+var deckBarDropOrder = []string{"commit", "stage", "git", "view", "files", "find"}
 
 // deckBarLayout renders the chips and returns where each one sits.
 // The bar has one cell of left padding (theme.StatusBarStyle), so chips start at x=1.
@@ -370,7 +376,8 @@ func (m Model) renderDeckHelp() string {
 		row("F2", "Go to the file list"),
 		row("Enter", "Open the selected file"),
 		row("F3", "Go to the viewer (press again for full screen)"),
-		row("/", "Search files, or text inside the open file"),
+		row("F5", "Search text in all files (results open at the line)"),
+		row("/", "Search file names, or text inside the open file"),
 		"",
 		head.Render("Review and save changes"),
 		row("F4", "Show or hide the Git panel"),
