@@ -8,9 +8,12 @@ import (
 
 const (
 	configDirName = ".config"
-	appDirName    = "vibecommander"
 	stateFileName = "state.json"
 )
+
+// AppDirName is the folder under ~/.config that holds the state file.
+// Each binary sets its own so vc and dk keep separate settings.
+var AppDirName = "vibecommander"
 
 // State represents the persisted application state.
 type State struct {
@@ -42,7 +45,7 @@ func configDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, configDirName, appDirName), nil
+	return filepath.Join(home, configDirName, AppDirName), nil
 }
 
 // statePath returns the global path to the state file.

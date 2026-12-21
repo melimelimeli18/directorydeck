@@ -105,10 +105,18 @@ type Model struct {
 	// Commit dialog
 	showCommitDialog bool            // Whether commit dialog is visible
 	commitInput      textinput.Model // Commit message text input
+
+	// DirectoryDeck mode (dk): visible F-key action bar, no AI pane
+	deck bool
 }
 
-// New creates a new application model.
+// New creates a new application model with the original Vibe Commander behaviour.
 func New() Model {
+	return NewWithOptions(Options{})
+}
+
+// NewWithOptions creates a new application model.
+func NewWithOptions(opts Options) Model {
 	ft := filetree.New()
 	ft = ft.Focus() // File tree starts focused
 
@@ -144,7 +152,15 @@ func New() Model {
 	commitInput.CharLimit = 200
 	commitInput.Prompt = ""
 
+	keys := DefaultKeyMap()
+	restoreAI := savedState.AIWindowOpen
+	if opts.Deck {
+		keys = deckKeyMap(keys)
+		restoreAI = false // dk has no AI pane; agents run in Herdr
+	}
+
 	return Model{
+		deck:               opts.Deck,
 		fileTree:           ft,
 		gitPanel:           gitpanel.New(),
 		content:            contentPane,
@@ -154,13 +170,13 @@ func New() Model {
 		gitPanelVisible:    false,
 		leftPanelPercent:   leftPanelPercent,
 		theme:              theme.DefaultTheme(),
-		keys:               DefaultKeyMap(),
+		keys:               keys,
 		gitProvider:        gitProvider,
 		workDir:            workDir,
 		isGitRepo:          gitProvider.IsRepo(),
 		watcher:            watcher,
 		pendingFileChanges: make(map[string]fsnotify.Op),
-		restoreAI:          savedState.AIWindowOpen,
+		restoreAI:          restoreAI,
 		initialThemeIdx:    savedState.ThemeIndex,
 		aiCommand:          savedState.AICommand,
 		aiArgs:             savedState.AIArgs,
@@ -439,7 +455,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Handle quit dialog first
 		if m.showQuit {
 			switch msg.String() {
-			case "y", "Y", "enter", "ctrl+q":
+			case "y", "Y", "enter", "ctrl+q", "f10":
 				// Save state before quitting
 				m.saveState()
 				return m, tea.Quit
@@ -763,6 +779,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Handle mouse clicks to focus panes and interact with content
 		mouse := msg.Mouse()
 		if mouse.Button == tea.MouseLeft {
+			// dk: clicks on the bottom action bar run that action
+			if m.deck && mouse.Y == m.height-1 {
+				if id, ok := m.deckActionAt(mouse.X); ok {
+					return m.runDeckAction(id)
+				}
+				return m, nil
+			}
+
 			// Check if clicking on the border between file tree and content for resize
 			borderX := m.layout.LeftWidth
 			if mouse.X >= borderX-1 && mouse.X <= borderX+1 && m.fullscreen == PanelNone {
@@ -1217,6 +1241,9 @@ func (m Model) renderMiniBuffer() string {
 
 // renderStatusBar renders the status bar.
 func (m Model) renderStatusBar() string {
+	if m.deck {
+		return m.renderActionBar()
+	}
 	style := theme.StatusBarStyle.Width(m.layout.TotalWidth)
 
 	// Branch info
@@ -1366,6 +1393,9 @@ func (m Model) MiniVisible() bool {
 
 // renderHelpOverlay renders the help overlay on top of the existing view.
 func (m Model) renderHelpOverlay(_ string) string {
+	if m.deck {
+		return m.renderDeckHelp()
+	}
 	// Help content
 	// Two-column help layout - use fixed-width strings
 	// Title row spans full width, then column divider starts below
@@ -1414,6 +1444,9 @@ func (m Model) renderHelpOverlay(_ string) string {
 
 // renderQuitDialog renders the quit confirmation dialog.
 func (m Model) renderQuitDialog(_ string) string {
+	if m.deck {
+		return m.renderDeckQuitDialog()
+	}
 	quitLines := []string{
 		"╔════════════════════════════════════╗",
 		"║       QUIT VIBE COMMANDER?         ║",

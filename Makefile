@@ -1,4 +1,4 @@
-.PHONY: all build test lint clean run install
+.PHONY: all build build-dk test lint clean run run-dk install install-dk
 
 # Binary name
 BINARY_NAME=vc
@@ -28,6 +28,20 @@ build:
 	@echo "Building $(BINARY_NAME) $(VERSION)..."
 	@mkdir -p $(BUILD_DIR)
 	$(GOBUILD) $(LDFLAGS) -o $(BUILD_DIR)/$(BINARY_NAME) $(MAIN_PACKAGE)
+
+## Build DirectoryDeck (dk) next to vc, to compare the two
+build-dk:
+	@echo "Building dk $(VERSION)..."
+	@mkdir -p $(BUILD_DIR)
+	$(GOBUILD) $(LDFLAGS) -o $(BUILD_DIR)/dk ./cmd/dk
+
+## Install dk into $GOPATH/bin
+install-dk:
+	$(GOCMD) install $(LDFLAGS) ./cmd/dk
+
+## Run dk
+run-dk: build-dk
+	$(BUILD_DIR)/dk
 
 ## Run tests
 test:

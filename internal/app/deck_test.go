@@ -1,0 +1,164 @@
+package app
+
+import (
+	"strings"
+	"testing"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func readyDeck(t *testing.T, width, height int) Model {
+	t.Helper()
+	m := NewWithOptions(Options{Deck: true})
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+	return nm.(Model)
+}
+
+func TestNewKeepsVibeCommanderBehaviour(t *testing.T) {
+	m := New()
+	assert.False(t, m.deck)
+	assert.True(t, m.keys.LaunchAI.Enabled(), "vc keeps the AI pane")
+	assert.False(t, key.Matches(tea.KeyPressMsg{Code: tea.KeyF1}, m.keys.Help), "vc has no F-keys")
+}
+
+func TestDeckKeyMap(t *testing.T) {
+	m := NewWithOptions(Options{Deck: true})
+
+	assert.False(t, m.keys.LaunchAI.Enabled(), "dk has no AI pane")
+	assert.False(t, m.keys.SelectAI.Enabled(), "dk has no AI pane")
+	assert.False(t, m.restoreAI, "dk never restores an AI window")
+
+	cases := []struct {
+		code    rune
+		binding key.Binding
+	}{
+		{tea.KeyF1, m.keys.Help},
+		{tea.KeyF2, m.keys.FocusTree},
+		{tea.KeyF3, m.keys.FocusContent},
+		{tea.KeyF4, m.keys.ToggleGitPanel},
+		{tea.KeyF10, m.keys.Quit},
+	}
+	for _, c := range cases {
+		assert.True(t, key.Matches(tea.KeyPressMsg{Code: c.code}, c.binding))
+	}
+	// Original keys still work.
+	assert.True(t, key.Matches(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}, m.keys.Quit))
+}
+
+func TestDeckFKeys(t *testing.T) {
+	t.Run("F1 toggles help", func(t *testing.T) {
+		m := readyDeck(t, 120, 40)
+		nm, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyF1})
+		assert.True(t, nm.(Model).showHelp)
+		nm, _ = nm.Update(tea.KeyPressMsg{Code: tea.KeyF1})
+		assert.False(t, nm.(Model).showHelp)
+	})
+
+	t.Run("F3 focuses the viewer", func(t *testing.T) {
+		m := readyDeck(t, 120, 40)
+		nm, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyF3})
+		assert.Equal(t, PanelContent, nm.(Model).focus)
+	})
+
+	t.Run("F10 asks to quit, F10 again quits", func(t *testing.T) {
+		// Quitting saves state; keep it out of the real home folder.
+		t.Setenv("HOME", t.TempDir())
+		t.Setenv("USERPROFILE", t.TempDir())
+		m := readyDeck(t, 120, 40)
+		nm, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyF10})
+		require.True(t, nm.(Model).showQuit)
+		_, cmd := nm.Update(tea.KeyPressMsg{Code: tea.KeyF10})
+		require.NotNil(t, cmd)
+		assert.IsType(t, tea.QuitMsg{}, cmd())
+	})
+
+	t.Run("Alt+A does not open an AI dialog", func(t *testing.T) {
+		m := readyDeck(t, 120, 40)
+		nm, _ := m.Update(tea.KeyPressMsg{Code: 'a', Mod: tea.ModAlt})
+		assert.False(t, nm.(Model).showAIDialog)
+	})
+}
+
+func TestDeckActionBar(t *testing.T) {
+	t.Run("shows only actions that exist", func(t *testing.T) {
+		m := readyDeck(t, 120, 40)
+		m.isGitRepo = false
+		bar := ansi.Strip(m.renderStatusBar())
+		for _, want := range []string{"F1  Help", "F2  Files", "F3  View", "F10  Quit"} {
+			assert.Contains(t, bar, want)
+		}
+		assert.NotContains(t, bar, "F4", "no Git action outside a git repo")
+
+		m.isGitRepo = true
+		assert.Contains(t, ansi.Strip(m.renderStatusBar()), "F4  Git")
+	})
+
+	t.Run("fits the width", func(t *testing.T) {
+		for _, w := range []int{120, 80, 50, 30} {
+			m := readyDeck(t, w, 30)
+			assert.LessOrEqual(t, ansi.StringWidth(m.renderStatusBar()), w, "width %d", w)
+		}
+	})
+
+	t.Run("narrow terminals get key-only chips", func(t *testing.T) {
+		m := readyDeck(t, 30, 30)
+		bar := ansi.Strip(m.renderStatusBar())
+		assert.Contains(t, bar, "F1")
+		assert.NotContains(t, bar, "Help")
+	})
+
+	t.Run("hitboxes match the rendered chips", func(t *testing.T) {
+		m := readyDeck(t, 120, 40)
+		bar := ansi.Strip(m.renderStatusBar())
+		_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
+		require.NotEmpty(t, boxes)
+		for _, b := range boxes {
+			chip := bar[b.start:b.end]
+			assert.True(t, strings.HasPrefix(chip, " F"), "chip %q starts with its key", chip)
+		}
+	})
+}
+
+func TestDeckActionBarClicks(t *testing.T) {
+	click := func(m Model, x int) Model {
+		nm, _ := m.Update(tea.MouseClickMsg{X: x, Y: m.height - 1, Button: tea.MouseLeft})
+		return nm.(Model)
+	}
+	center := func(m Model, id deckActionID) int {
+		_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
+		for _, b := range boxes {
+			if b.id == id {
+				return (b.start + b.end) / 2
+			}
+		}
+		t.Fatalf("action %d not in bar", id)
+		return 0
+	}
+
+	t.Run("click Help opens help", func(t *testing.T) {
+		m := readyDeck(t, 120, 40)
+		assert.True(t, click(m, center(m, deckActionHelp)).showHelp)
+	})
+
+	t.Run("click View focuses the viewer", func(t *testing.T) {
+		m := readyDeck(t, 120, 40)
+		assert.Equal(t, PanelContent, click(m, center(m, deckActionView)).focus)
+	})
+
+	t.Run("click Quit asks to quit", func(t *testing.T) {
+		m := readyDeck(t, 120, 40)
+		assert.True(t, click(m, center(m, deckActionQuit)).showQuit)
+	})
+
+	t.Run("click between chips does nothing", func(t *testing.T) {
+		m := readyDeck(t, 120, 40)
+		_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
+		after := click(m, boxes[0].end) // the gap after the first chip
+		assert.False(t, after.showHelp)
+		assert.Equal(t, m.focus, after.focus)
+	})
+}
