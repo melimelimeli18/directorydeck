@@ -2,7 +2,8 @@ package app
 
 // Side panel (dk only).
 //
-// "Search text in files" (F5) and "Commit history" (F6) are shown in place of
+// "Search text in files" (F5), "Commit history" (F6) and "Pull requests" (F7)
+// are shown in place of
 // the viewer, on the right. The file list, the Git panel and the bottom bar
 // stay visible and usable. The panel has the keyboard while the right side is
 // focused; opening a file from anywhere brings the viewer back.
@@ -18,7 +19,7 @@ import (
 )
 
 func (m Model) sidePanelOpen() bool {
-	return m.deck && (m.showFind || m.history.show)
+	return m.deck && (m.showFind || m.history.show || m.prs.show)
 }
 
 func (m Model) sidePanelFocused() bool {
@@ -50,6 +51,8 @@ func (m Model) hideSidePanel() Model {
 	}
 	m.history.show = false
 	m.history.commit = nil
+	m.prs.show = false
+	m.prs.open = nil
 	m.sideNotice = ""
 	return m
 }
@@ -72,7 +75,7 @@ func (m Model) leaveSidePanel() (tea.Model, tea.Cmd) {
 // panel has the keyboard.
 func sidePanelPassesKey(k string) bool {
 	switch k {
-	case "f1", "f2", "f4", "f5", "f6", "ctrl+p", "ctrl+q",
+	case "f1", "f2", "f4", "f5", "f6", "f7", "ctrl+p", "ctrl+q",
 		"alt+1", "alt+3", "alt+g", "alt+t", "alt+z", "alt+[", "alt+]":
 		return true
 	}
@@ -84,8 +87,11 @@ func (m Model) handleSidePanelKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if k := msg.String(); k == "f3" || k == "alt+2" {
 		return m.hideSidePanel(), nil // "go to the viewer"
 	}
-	if m.history.show {
+	switch {
+	case m.history.show:
 		return m.handleHistoryKey(msg)
+	case m.prs.show:
+		return m.handlePRKey(msg)
 	}
 	return m.handleFindKey(msg)
 }
@@ -121,8 +127,11 @@ type sideButton struct {
 
 // sideButtons are the buttons of the open panel.
 func (m Model) sideButtons() []sideButton {
-	if m.history.show {
+	switch {
+	case m.history.show:
 		return m.historyButtons()
+	case m.prs.show:
+		return m.prButtons()
 	}
 	return nil
 }
@@ -151,8 +160,11 @@ func renderSideButtons(buttons []sideButton, maxWidth int) (string, []deckHitbox
 // renderSidePanel renders the right side while the panel is open.
 func (m Model) renderSidePanel() string {
 	title, hints, lines := "SEARCH TEXT", findHints, m.findLines()
-	if m.history.show {
+	switch {
+	case m.history.show:
 		title, hints, lines = "COMMIT HISTORY", m.historyHints(), m.historyLines()
+	case m.prs.show:
+		title, hints, lines = "PULL REQUESTS", m.prHints(), m.prLines()
 	}
 	focused := m.focus == PanelContent
 	if !focused {
@@ -197,6 +209,8 @@ func (m Model) sidePanelClick(x, y int) (tea.Model, tea.Cmd) {
 		nm, cmd = m.leaveSidePanel()
 	case m.history.show:
 		nm, cmd = m.historyClick(row)
+	case m.prs.show:
+		nm, cmd = m.prClick(row)
 	default:
 		nm, cmd = m.findClick(row)
 	}
@@ -204,8 +218,27 @@ func (m Model) sidePanelClick(x, y int) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) sidePanelWheel(msg tea.MouseWheelMsg) Model {
-	if m.history.show {
+	by := 0
+	switch msg.Mouse().Button {
+	case tea.MouseWheelUp:
+		by = -1
+	case tea.MouseWheelDown:
+		by = 1
+	}
+	switch {
+	case m.history.show:
 		return m.historyWheel(msg)
+	case m.prs.show:
+		return m.prWheel(by)
 	}
 	return m.findWheel(msg)
+}
+
+// sideText renders one line of text, wrapped to the panel width.
+func sideText(style lipgloss.Style, s string, inner int) []string {
+	var out []string
+	for _, l := range strings.Split(ansi.Wrap(cleanLine(s), inner, ""), "\n") {
+		out = append(out, style.Render(l))
+	}
+	return out
 }

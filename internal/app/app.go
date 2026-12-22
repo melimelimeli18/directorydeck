@@ -34,6 +34,8 @@ type GitStatusMsg struct {
 	Status *git.Status
 	IsRepo bool
 	Err    error // reading the status failed; used by dk only
+
+	Remotes git.Remotes // read by dk only
 }
 
 // FileChangeMsg is sent when the file system changes
@@ -134,6 +136,10 @@ type Model struct {
 
 	// Commit history (dk only)
 	history historyState
+
+	// Remotes and tracked branches, and pull requests (dk only)
+	remotes git.Remotes
+	prs     prState
 
 	// Where the focus goes when search or history closes (dk only)
 	sideReturn PanelID
@@ -321,7 +327,11 @@ func (m Model) refreshGitStatus() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		status, err := m.gitProvider.GetStatus(ctx)
-		return GitStatusMsg{Status: status, IsRepo: true, Err: err}
+		var remotes git.Remotes
+		if m.deck && err == nil {
+			remotes, err = m.gitProvider.GetRemotes(ctx)
+		}
+		return GitStatusMsg{Status: status, IsRepo: true, Err: err, Remotes: remotes}
 	}
 }
 
@@ -395,6 +405,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.Err != nil {
 				return m, nil
 			}
+			m.remotes = msg.Remotes
 		}
 		// Skip update if nothing changed (reduces flickering)
 		if m.isGitRepo == msg.IsRepo && gitStatusEqual(m.gitStatus, msg.Status) {
@@ -522,6 +533,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.deck && m.isGitRepo && msg.String() == "f6" {
 			return m.toggleHistory()
+		}
+		if m.deck && msg.String() == "f7" {
+			return m.runDeckCommand("prs")
 		}
 		if m.deck && msg.String() == "alt+z" {
 			m.content = m.content.SetWrap(!m.content.Wrap())
@@ -793,6 +807,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case sideNoticeMsg:
 		m.sideNotice = msg.text
 		return m, nil
+
+	case prsLoadedMsg:
+		return m.applyPRs(msg), nil
+
+	case prDetailMsg:
+		return m.applyPRDetail(msg), nil
 
 	case historyDetailMsg:
 		return m.applyHistoryDetail(msg), nil

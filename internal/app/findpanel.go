@@ -68,7 +68,7 @@ func (m Model) openFind() (tea.Model, tea.Cmd) {
 		m.findReady = true
 	}
 	m, focusCmd := m.enterSidePanel()
-	m.history.show = false
+	m = m.hideSidePanel()
 	m.showFind = true
 	return m, tea.Batch(focusCmd, m.findInput.Focus())
 }

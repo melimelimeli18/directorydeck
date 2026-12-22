@@ -112,6 +112,12 @@ func deckCommands() []deckCommand {
 			run: func(m Model) (tea.Model, tea.Cmd) { return m.toggleHistory() },
 		},
 		{
+			id: "prs", title: "Show pull requests and their progress", short: "PRs", keyLabel: "F7",
+			keywords: []string{"pull requests", "pr", "github", "review", "checks", "ci", "daftar pr", "progres"},
+			enabled:  onGitHub, inBar: onGitHub, active: func(m Model) bool { return m.prs.show },
+			run: func(m Model) (tea.Model, tea.Cmd) { return m.togglePRs() },
+		},
+		{
 			id: "search", title: "Search files by name", keyLabel: "/",
 			keywords: []string{"filter", "file name", "cari", "nama file"},
 			run: func(m Model) (tea.Model, tea.Cmd) {
@@ -241,7 +247,8 @@ func (m Model) renderDeckHelp() string {
 		head.Render("Review and save changes"),
 		row("F4", "Show or hide the Git panel"),
 		row("F6", "Show commit history: messages, branches and changes"),
-		row("o  c", "In the history: open in the browser, or copy the link"),
+		row("F7", "Show pull requests: checks, reviews and state"),
+		row("o  c", "On a commit or pull request: open in the browser, copy link"),
 		row("Space", "Stage or unstage the selected file"),
 		row("c", "Commit staged files (in the Git panel)"),
 		"",
