@@ -26,6 +26,65 @@ DirectoryDeck (the command is `dk`) sits in a terminal pane next to your agent, 
 - **Preview before risk.** Pull and push list the commits first and wait for your OK. Pull never merges, and push never forces.
 - **Plain messages.** When something fails, `dk` says what happened and what to do next.
 
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/diff.png" width="100%" alt="Git panel with staged and unstaged files next to a diff"><h3>Review changes · <kbd>F4</kbd></h3>See staged (●) and unstaged (○) files, and open one to read its diff.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/commit.png" width="100%" alt="Commit dialog with two staged files and a message"><h3>Stage and commit · <kbd>Space</kbd> <kbd>c</kbd></h3>Stage files with <kbd>Space</kbd>, then press <kbd>c</kbd> in the Git panel or click Commit.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/palette.png" width="100%" alt="Command palette with results for the text pu"><h3>Find any command · <kbd>Ctrl+P</kbd></h3>Type what you want in English or Indonesian: <code>push</code> and <code>kirim</code> find the same command.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/find.png" width="100%" alt="Search results grouped by file"><h3>Search text in all files · <kbd>F5</kbd></h3>Results are grouped by file and open at the matching line. Files ignored by Git are skipped.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/history.png" width="100%" alt="Commit history with branch names and tags"><h3>Commit history · <kbd>F6</kbd></h3>All branches as a tree, with messages and dates. Commits marked ↑ are not pushed yet.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/history-commit.png" width="100%" alt="An opened commit with its changed files and patch"><h3>Open a commit · <kbd>Enter</kbd></h3>Read the full message, changed files and patch. Open a pushed commit in the browser or copy its link.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/pull.png" width="100%" alt="Pull preview listing two commits"><h3>Pull · <kbd>F8</kbd></h3>See which commits you will get before anything changes. If a merge is needed, <code>dk</code> tells you and stops.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/push.png" width="100%" alt="Push preview listing two commits"><h3>Push · <kbd>F9</kbd></h3>See which commits will be sent, then press <kbd>Enter</kbd> to send or <kbd>Esc</kbd> to cancel. Never forces.</td>
+  </tr>
+</table>
+
+Also included: pull requests (see below), word wrap (<kbd>Alt+Z</kbd>), a built-in terminal (<kbd>Alt+3</kbd>) and full mouse support.
+
+## Use case: is this pull request ready?
+
+Your agent opened a pull request and says it's done. Is it?
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/prs.png" width="100%" alt="List of open pull requests with checks and review state"><h3>1. Look at the list · <kbd>F7</kbd></h3>Every pull request shows its state, checks and review. #15293 has a failed check and requested changes.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/pr-detail.png" width="100%" alt="An opened pull request with its failed check first"><h3>2. Open it · <kbd>Enter</kbd></h3>Failed checks come first, so you see right away that only the integration tests on Windows broke.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><h3>3. Hand it back · <kbd>c</kbd> <kbd>o</kbd></h3>Copy the link with <kbd>c</kbd> and give it to your agent, or read the comments in the browser with <kbd>o</kbd>.</td>
+    <td width="50%" valign="top"><h3>4. Send the fix · <kbd>F4</kbd> <kbd>F9</kbd></h3>Review and commit the fix, then push it. Back in <kbd>F7</kbd>, press <kbd>r</kbd> to refresh the checks.</td>
+  </tr>
+</table>
+
+<kbd>f</kbd> also shows merged and closed pull requests. In a fork, <kbd>s</kbd> switches between your repository and the original.
+
+<sub>The screenshots show public pull requests of [cli/cli](https://github.com/cli/cli).</sub>
+
+## Themes
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/theme-midnight-miami.png" width="100%" alt="DirectoryDeck in the Midnight Miami theme"><h3>Midnight Miami</h3>Neon pink and cyan. The default.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/theme-pina-colada.png" width="100%" alt="DirectoryDeck in the Piña Colada theme"><h3>Piña Colada</h3>Golden pineapple and sunset orange.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/theme-lobster-boy.png" width="100%" alt="DirectoryDeck in the Lobster Boy theme"><h3>Lobster Boy</h3>Lobster red and ocean blue.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/theme-feral-jungle.png" width="100%" alt="DirectoryDeck in the Feral Jungle theme"><h3>Feral Jungle</h3>Leaf green and warm sand.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/theme-vampire-weekend.png" width="100%" alt="DirectoryDeck in the Vampire Weekend theme"><h3>Vampire Weekend</h3>Dark red and moonlight silver.</td>
+    <td width="50%" valign="top"><h3>Switch any time</h3>Press <kbd>Alt+T</kbd> for the next theme. <code>dk</code> remembers your choice and keeps the background of your own terminal.</td>
+  </tr>
+</table>
+
 ## Install
 
 You need [Go](https://go.dev/dl/) 1.24.2 or newer and Git.
@@ -50,74 +109,6 @@ If your terminal can't find `dk`, add Go's `bin` folder to your `PATH`. It is `~
 - [GitHub CLI](https://cli.github.com), signed in with `gh auth login`, for pull requests (`F7`)
 - A [Nerd Font](https://www.nerdfonts.com/) for the file icons
 - A terminal with true color, about 150 columns wide to fit every label in the bar
-
-## Use case: is this pull request ready?
-
-Your agent opened a pull request and says it's done. Is it?
-
-**1. Press `F7`.** Every pull request shows its state, checks and review at a glance. Here, #15293 has a failed check and requested changes.
-
-<img width="1000" alt="List of open pull requests, each with its checks and review state" src="docs/screenshots/prs.png">
-
-**2. Press `Enter` to open it.** Failed checks come first, so you see right away that only the integration tests on Windows broke.
-
-<img width="1000" alt="An opened pull request with one failed check at the top of the list" src="docs/screenshots/pr-detail.png">
-
-**3. Press `c` to copy the link** and give it to your agent, or `o` to read the comments in the browser.
-
-**4. Review the fix with `F4`, commit it, and send it with `F9`.** Back in `F7`, press `r` to refresh the checks.
-
-`f` also shows merged and closed pull requests. In a fork, `s` switches between your repository and the original.
-
-<sub>The screenshots show public pull requests of [cli/cli](https://github.com/cli/cli).</sub>
-
-## Features
-
-### Review and commit changes · `F4`
-
-The Git panel lists staged (●) and unstaged (○) files. Open one to see its diff, stage it with `Space`, and commit with `c` or the Commit button.
-
-<img width="700" alt="Commit dialog with two staged files and a message" src="docs/screenshots/commit.png">
-
-### Find any command · `Ctrl+P`
-
-Type what you want to do and press `Enter`. It understands English and Indonesian: `push` and `kirim` find the same command. Commands that can't run right now are hidden.
-
-<img width="700" alt="Command palette showing pull, push and pull requests for the text pu" src="docs/screenshots/palette.png">
-
-### Search text in all files · `F5`
-
-Results are grouped by file and open at the matching line. In a Git repository, ignored files are skipped.
-
-<img width="1000" alt="Search results for openInBrowser in two files" src="docs/screenshots/find.png">
-
-### Commit history · `F6`
-
-See all branches as a tree, with messages, authors and dates. Commits marked `↑` are not pushed yet.
-
-<img width="1000" alt="Commit history with branch names, tags and two commits that are not pushed" src="docs/screenshots/history.png">
-
-Open a commit for its full message, changed files and patch. Pushed commits have a link you can open (`o`) or copy (`c`).
-
-<img width="1000" alt="An opened commit with its changed files and patch" src="docs/screenshots/history-commit.png">
-
-### Pull · `F8` and push · `F9`
-
-See exactly which commits will move, then press `Enter`, or `Esc` to cancel. If your branch and the remote have both moved on, `dk` tells you and changes nothing.
-
-<img width="1000" alt="Push preview listing the two commits that will be sent" src="docs/screenshots/push.png">
-
-<details>
-<summary>Pull preview</summary>
-<br>
-<img width="1000" alt="Pull preview listing the two commits that will be added" src="docs/screenshots/pull.png">
-</details>
-
-### Themes · `Alt+T`
-
-Five themes: Midnight Miami, Piña Colada, Lobster Boy, Feral Jungle and Vampire Weekend.
-
-<img width="1000" alt="The same diff in the Feral Jungle theme" src="docs/screenshots/theme.png">
 
 ## Shortcuts
 
