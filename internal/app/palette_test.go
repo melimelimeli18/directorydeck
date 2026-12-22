@@ -145,7 +145,7 @@ func TestDeckQuitDialogClicks(t *testing.T) {
 
 	open := func() Model {
 		m := readyDeck(t, 120, 40)
-		nm, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyF10})
+		nm, _ := m.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 		return nm.(Model)
 	}
 

@@ -107,7 +107,7 @@ func deckCommands() []deckCommand {
 			run: func(m Model) (tea.Model, tea.Cmd) { return m.toggleFind() },
 		},
 		{
-			id: "history", title: "Show commit history (tree with messages)", short: "History", keyLabel: "F6",
+			id: "history", title: "Show commit history (tree with messages)", short: "Commit History", keyLabel: "F6",
 			keywords: []string{"log", "graph", "branches", "riwayat", "pohon", "pesan"},
 			enabled:  inRepo, inBar: inRepo, active: func(m Model) bool { return m.history.show },
 			run: func(m Model) (tea.Model, tea.Cmd) { return m.toggleHistory() },
@@ -152,10 +152,10 @@ func deckCommands() []deckCommand {
 			run:   func(m Model) (tea.Model, tea.Cmd) { return m.openPalette() },
 		},
 		{
-			id: "quit", title: "Quit DirectoryDeck", short: "Quit", keyLabel: "F10",
+			id: "quit", title: "Quit DirectoryDeck", short: "Quit", keyLabel: "Ctrl+Q",
 			keywords: []string{"exit", "close", "keluar", "tutup"},
 			inBar:    always,
-			run:      pressKey(tea.KeyPressMsg{Code: tea.KeyF10}),
+			run:      pressKey(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}),
 		},
 	}
 }
@@ -185,7 +185,6 @@ func deckKeyMap(k KeyMap) KeyMap {
 	k.FocusTree = addKey(k.FocusTree, "f2", "F2", "files")
 	k.FocusContent = addKey(k.FocusContent, "f3", "F3", "view")
 	k.ToggleGitPanel = addKey(k.ToggleGitPanel, "f4", "F4", "git")
-	k.Quit = addKey(k.Quit, "f10", "F10", "quit")
 
 	// No AI pane in dk: agents run in Herdr. Disabled bindings never match.
 	k.LaunchAI.SetEnabled(false)
@@ -226,30 +225,40 @@ func (m Model) deckBarCommands() []deckCommand {
 // with those three, everything else can still be reached.
 var deckBarDropOrder = []string{"commit", "stage", "history", "git", "view", "files", "find"}
 
+// deckBarUnlabelOrder is the order in which chips lose their label (the key
+// stays) when the bar is too narrow. Commit has no key, so it keeps its label.
+var deckBarUnlabelOrder = []string{"view", "files", "find", "git", "help", "stage", "palette", "history", "quit"}
+
 // deckBarLayout renders the chips and returns where each one sits.
 // The bar has one cell of left padding (theme.StatusBarStyle), so chips start at x=1.
-// When full labels don't fit in maxWidth it uses key-only chips, then leaves
-// out the least important chips.
+// When everything doesn't fit in maxWidth it writes "Ctrl+" as "^", then takes
+// labels away one by one, then leaves out the least important chips.
 func (m Model) deckBarLayout(maxWidth int) (string, []deckHitbox) {
 	cmds := m.deckBarCommands()
 
-	if bar, boxes, w := m.layoutChips(cmds, false); w <= maxWidth {
+	if bar, boxes, w := m.layoutChips(cmds, false, nil); w <= maxWidth {
 		return bar, boxes
 	}
-	for _, drop := range append([]string{""}, deckBarDropOrder...) {
-		if drop != "" {
-			cmds = withoutCommand(cmds, drop)
-		}
-		if bar, boxes, w := m.layoutChips(cmds, true); w <= maxWidth {
+	keyOnly := map[string]bool{}
+	for _, id := range append([]string{""}, deckBarUnlabelOrder...) {
+		keyOnly[id] = true
+		if bar, boxes, w := m.layoutChips(cmds, true, keyOnly); w <= maxWidth {
 			return bar, boxes
 		}
 	}
-	bar, boxes, _ := m.layoutChips(cmds, true)
+	for _, drop := range deckBarDropOrder {
+		cmds = withoutCommand(cmds, drop)
+		if bar, boxes, w := m.layoutChips(cmds, true, keyOnly); w <= maxWidth {
+			return bar, boxes
+		}
+	}
+	bar, boxes, _ := m.layoutChips(cmds, true, keyOnly)
 	return bar, boxes
 }
 
 // layoutChips renders chips separated by two spaces and returns the total width.
-func (m Model) layoutChips(cmds []deckCommand, compact bool) (string, []deckHitbox, int) {
+// shortKeys writes "Ctrl+" as "^"; chips in keyOnly are drawn without a label.
+func (m Model) layoutChips(cmds []deckCommand, shortKeys bool, keyOnly map[string]bool) (string, []deckHitbox, int) {
 	var b strings.Builder
 	var boxes []deckHitbox
 	x := 1 // left padding of the bar
@@ -259,7 +268,11 @@ func (m Model) layoutChips(cmds []deckCommand, compact bool) (string, []deckHitb
 			x += 2
 		}
 		active := c.active != nil && c.active(m)
-		chip := renderDeckChip(c.keyLabel, c.short, active, compact)
+		keyLabel := c.keyLabel
+		if shortKeys {
+			keyLabel = strings.Replace(keyLabel, "Ctrl+", "^", 1)
+		}
+		chip := renderDeckChip(keyLabel, c.short, active, keyOnly[c.id])
 		w := lipgloss.Width(chip)
 		boxes = append(boxes, deckHitbox{id: c.id, start: x, end: x + w})
 		b.WriteString(chip)
@@ -280,7 +293,7 @@ func withoutCommand(cmds []deckCommand, id string) []deckCommand {
 
 // renderDeckChip renders "F1 Help": the key as a filled tag, then the label.
 // A command without a key is drawn as a single filled button.
-func renderDeckChip(keyLabel, label string, active, compact bool) string {
+func renderDeckChip(keyLabel, label string, active, keyOnly bool) string {
 	keyStyle := lipgloss.NewStyle().
 		Foreground(theme.VoidPurple).
 		Background(theme.CyberCyan).
@@ -294,10 +307,7 @@ func renderDeckChip(keyLabel, label string, active, compact bool) string {
 	if keyLabel == "" {
 		return keyStyle.Background(theme.MatrixGreen).Render(label)
 	}
-	if compact {
-		if keyLabel == "Ctrl+P" {
-			keyLabel = "^P"
-		}
+	if keyOnly {
 		return keyStyle.Render(keyLabel)
 	}
 	return keyStyle.Render(keyLabel) + " " + labelStyle.Render(label)
@@ -426,7 +436,7 @@ func (m Model) renderDeckHelp() string {
 		row("Alt+3", "Show or hide a terminal"),
 		"",
 		muted.Render("Everything in the bottom bar can be clicked."),
-		muted.Render("F1 or any key closes this help · F10 quits."),
+		muted.Render("F1 or any key closes this help · Ctrl+Q quits."),
 	}
 
 	box := lipgloss.NewStyle().

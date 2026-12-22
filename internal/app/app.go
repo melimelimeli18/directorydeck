@@ -489,7 +489,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Handle quit dialog first
 		if m.showQuit {
 			switch msg.String() {
-			case "y", "Y", "enter", "ctrl+q", "f10":
+			case "y", "Y", "enter", "ctrl+q":
 				// Save state before quitting
 				m.saveState()
 				return m, tea.Quit

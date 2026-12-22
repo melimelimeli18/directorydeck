@@ -43,13 +43,13 @@ func TestDeckKeyMap(t *testing.T) {
 		{tea.KeyF2, m.keys.FocusTree},
 		{tea.KeyF3, m.keys.FocusContent},
 		{tea.KeyF4, m.keys.ToggleGitPanel},
-		{tea.KeyF10, m.keys.Quit},
 	}
 	for _, c := range cases {
 		assert.True(t, key.Matches(tea.KeyPressMsg{Code: c.code}, c.binding))
 	}
 	// Original keys still work.
 	assert.True(t, key.Matches(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}, m.keys.Quit))
+	assert.False(t, key.Matches(tea.KeyPressMsg{Code: tea.KeyF10}, m.keys.Quit), "Ctrl+Q replaced F10")
 }
 
 func TestDeckFKeys(t *testing.T) {
@@ -67,14 +67,14 @@ func TestDeckFKeys(t *testing.T) {
 		assert.Equal(t, PanelContent, nm.(Model).focus)
 	})
 
-	t.Run("F10 asks to quit, F10 again quits", func(t *testing.T) {
+	t.Run("Ctrl+Q asks to quit, Ctrl+Q again quits", func(t *testing.T) {
 		// Quitting saves state; keep it out of the real home folder.
 		t.Setenv("HOME", t.TempDir())
 		t.Setenv("USERPROFILE", t.TempDir())
 		m := readyDeck(t, 120, 40)
-		nm, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyF10})
+		nm, _ := m.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 		require.True(t, nm.(Model).showQuit)
-		_, cmd := nm.Update(tea.KeyPressMsg{Code: tea.KeyF10})
+		_, cmd := nm.Update(tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
 		require.NotNil(t, cmd)
 		assert.IsType(t, tea.QuitMsg{}, cmd())
 	})
@@ -91,13 +91,26 @@ func TestDeckActionBar(t *testing.T) {
 		m := readyDeck(t, 120, 40)
 		m.isGitRepo = false
 		bar := ansi.Strip(m.renderStatusBar())
-		for _, want := range []string{"F1  Help", "F2  Files", "F3  View", "F10  Quit"} {
+		for _, want := range []string{"F1  Help", "F2  Files", "F3  View", "Ctrl+Q  Quit"} {
 			assert.Contains(t, bar, want)
 		}
 		assert.NotContains(t, bar, "F4", "no Git action outside a git repo")
 
 		m.isGitRepo = true
 		assert.Contains(t, ansi.Strip(m.renderStatusBar()), "F4  Git")
+	})
+
+	t.Run("a tight bar keeps the History and Quit labels longest", func(t *testing.T) {
+		m := readyDeck(t, 160, 40)
+		m.isGitRepo = true
+		assert.Contains(t, ansi.Strip(m.renderStatusBar()), "F6  Commit History")
+
+		m = readyDeck(t, 80, 30)
+		m.isGitRepo = true
+		bar := ansi.Strip(m.renderStatusBar())
+		assert.Contains(t, bar, "F6  Commit History")
+		assert.Contains(t, bar, "^Q  Quit")
+		assert.NotContains(t, bar, "View")
 	})
 
 	t.Run("fits the width", func(t *testing.T) {
@@ -121,19 +134,21 @@ func TestDeckActionBar(t *testing.T) {
 	})
 
 	t.Run("hitboxes match the rendered chips", func(t *testing.T) {
-		m := readyDeck(t, 120, 40)
-		bar := ansi.Strip(m.renderStatusBar())
-		_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
-		require.NotEmpty(t, boxes)
-		for _, b := range boxes {
-			c, ok := m.deckCommand(b.id)
-			require.True(t, ok)
-			want := c.keyLabel
-			if want == "" {
-				want = c.short
+		for _, w := range []int{160, 120, 80, 40} {
+			m := readyDeck(t, w, 40)
+			bar := ansi.Strip(m.renderStatusBar())
+			_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
+			require.NotEmpty(t, boxes)
+			for _, b := range boxes {
+				c, ok := m.deckCommand(b.id)
+				require.True(t, ok)
+				want := c.keyLabel
+				if want == "" {
+					want = c.short
+				}
+				chip := strings.Replace(bar[b.start:b.end], "^", "Ctrl+", 1) // tight bars shorten Ctrl+
+				assert.True(t, strings.HasPrefix(chip, " "+want), "width %d: chip %q starts with %q", w, chip, want)
 			}
-			chip := bar[b.start:b.end]
-			assert.True(t, strings.HasPrefix(chip, " "+want), "chip %q starts with %q", chip, want)
 		}
 	})
 }

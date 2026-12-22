@@ -105,8 +105,8 @@ func TestHistoryKeys(t *testing.T) {
 	closed, _ := press(t, m, tea.KeyPressMsg{Code: tea.KeyEscape})
 	assert.False(t, closed.history.show)
 
-	quit, _ := press(t, m, tea.KeyPressMsg{Code: tea.KeyF10})
-	assert.True(t, quit.showQuit, "F10 still asks to quit")
+	quit, _ := press(t, m, tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl})
+	assert.True(t, quit.showQuit, "Ctrl+Q still asks to quit")
 }
 
 func TestHistoryMouse(t *testing.T) {

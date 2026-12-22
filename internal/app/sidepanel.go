@@ -71,7 +71,7 @@ func (m Model) leaveSidePanel() (tea.Model, tea.Cmd) {
 // panel has the keyboard.
 func sidePanelPassesKey(k string) bool {
 	switch k {
-	case "f1", "f2", "f4", "f5", "f6", "f10", "ctrl+p", "ctrl+q",
+	case "f1", "f2", "f4", "f5", "f6", "ctrl+p", "ctrl+q",
 		"alt+1", "alt+3", "alt+g", "alt+t", "alt+z", "alt+[", "alt+]":
 		return true
 	}
