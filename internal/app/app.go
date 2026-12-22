@@ -128,6 +128,9 @@ type Model struct {
 	findSearching bool
 	findSel       int // selected row
 	findTop       int // first visible row
+
+	// Commit history (dk only)
+	history historyState
 }
 
 // New creates a new application model with the original Vibe Commander behaviour.
@@ -503,12 +506,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleAIDialog(msg)
 		}
 
-		// dk: search panel and command palette
+		// dk: commit history, search panel and command palette
+		if m.deck && m.history.show {
+			return m.handleHistoryKey(msg)
+		}
 		if m.deck && m.showFind {
 			return m.handleFindKey(msg)
 		}
 		if m.deck && m.showPalette {
 			return m.handlePaletteKey(msg)
+		}
+		if m.deck && m.isGitRepo && msg.String() == "f6" {
+			return m.openHistory()
 		}
 		if m.deck && msg.String() == "f5" {
 			return m.openFind()
@@ -770,6 +779,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.runFind()
 
+	case historyLoadedMsg:
+		return m.applyHistory(msg), nil
+
+	case historyDetailMsg:
+		return m.applyHistoryDetail(msg), nil
+
 	case findResultMsg:
 		return m.applyFindResult(msg), nil
 
@@ -840,6 +855,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			if m.deck && m.showPalette {
 				return m.paletteClick(mouse.X, mouse.Y)
+			}
+			if m.deck && m.history.show {
+				return m.historyClick(mouse.X, mouse.Y)
 			}
 			if m.deck && m.showFind {
 				return m.findClick(mouse.X, mouse.Y)
@@ -936,6 +954,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case tea.MouseWheelMsg:
+		if m.deck && m.history.show {
+			return m.historyWheel(msg), nil
+		}
 		if m.deck && m.showFind {
 			return m.findWheel(msg), nil
 		}
@@ -1093,6 +1114,14 @@ func (m Model) View() tea.View {
 	// Show help overlay if active
 	if m.showHelp {
 		v := tea.NewView(m.renderHelpOverlay(view))
+		v.AltScreen = true
+		v.MouseMode = tea.MouseModeCellMotion
+		return v
+	}
+
+	// dk: commit history
+	if m.history.show {
+		v := tea.NewView(m.renderHistory())
 		v.AltScreen = true
 		v.MouseMode = tea.MouseModeCellMotion
 		return v

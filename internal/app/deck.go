@@ -107,6 +107,12 @@ func deckCommands() []deckCommand {
 			run: func(m Model) (tea.Model, tea.Cmd) { return m.openFind() },
 		},
 		{
+			id: "history", title: "Show commit history (tree with messages)", short: "History", keyLabel: "F6",
+			keywords: []string{"log", "graph", "branches", "riwayat", "pohon", "pesan"},
+			enabled:  inRepo, inBar: inRepo, active: func(m Model) bool { return m.history.show },
+			run: func(m Model) (tea.Model, tea.Cmd) { return m.openHistory() },
+		},
+		{
 			id: "search", title: "Search files by name", keyLabel: "/",
 			keywords: []string{"filter", "file name", "cari", "nama file"},
 			run: func(m Model) (tea.Model, tea.Cmd) {
@@ -213,7 +219,7 @@ func (m Model) deckBarCommands() []deckCommand {
 // deckBarDropOrder is the order in which chips are left out when the bar is
 // too narrow even with key-only chips. Help, Commands and Quit always stay:
 // with those three, everything else can still be reached.
-var deckBarDropOrder = []string{"commit", "stage", "git", "view", "files", "find"}
+var deckBarDropOrder = []string{"commit", "stage", "history", "git", "view", "files", "find"}
 
 // deckBarLayout renders the chips and returns where each one sits.
 // The bar has one cell of left padding (theme.StatusBarStyle), so chips start at x=1.
@@ -337,7 +343,7 @@ func (m Model) deckGitEmptyText() string {
 	case m.gitStatus == nil:
 		return "Reading changes…"
 	}
-	return "No changes. Everything is committed."
+	return "No changes. Everything is committed. F6 shows past commits."
 }
 
 // deckBarCommandAt returns the command under screen column x of the bar.
@@ -392,6 +398,7 @@ func (m Model) renderDeckHelp() string {
 		"",
 		head.Render("Review and save changes"),
 		row("F4", "Show or hide the Git panel"),
+		row("F6", "Show commit history: messages, branches and changes"),
 		row("Space", "Stage or unstage the selected file"),
 		row("c", "Commit staged files (in the Git panel)"),
 		"",
