@@ -39,6 +39,8 @@ type historyState struct {
 	detail        git.CommitDetail
 	detailLoading bool
 	detailErr     error
+	link          string // web page of the commit; "" if it has none
+	linkErr       error
 	detailTop     int
 }
 
@@ -54,6 +56,9 @@ type historyDetailMsg struct {
 	hash   string
 	detail git.CommitDetail
 	err    error
+
+	link    string
+	linkErr error
 }
 
 // toggleHistory is F6: open the panel, go to it if it is open but not
@@ -174,6 +179,7 @@ func (m Model) loadHistoryDetail() (tea.Model, tea.Cmd) {
 	h := &m.history
 	h.detail = git.CommitDetail{}
 	h.detailErr = nil
+	h.link, h.linkErr = "", nil
 	h.detailLoading = true
 	h.detailTop = 0
 	hash, provider := h.commit.Hash, m.gitProvider
@@ -181,7 +187,8 @@ func (m Model) loadHistoryDetail() (tea.Model, tea.Cmd) {
 		ctx, cancel := context.WithTimeout(context.Background(), historyTimeout)
 		defer cancel()
 		d, err := provider.GetCommit(ctx, hash)
-		return historyDetailMsg{hash: hash, detail: d, err: err}
+		link, linkErr := provider.CommitLink(ctx, hash)
+		return historyDetailMsg{hash: hash, detail: d, err: err, link: link, linkErr: linkErr}
 	}
 }
 
@@ -194,6 +201,7 @@ func (m Model) applyHistoryDetail(msg historyDetailMsg) Model {
 	h.detailLoading = false
 	h.detailErr = msg.err
 	h.detail = msg.detail
+	h.link, h.linkErr = msg.link, msg.linkErr
 	return m
 }
 
@@ -203,10 +211,52 @@ func (m Model) scrollHistoryDetail(by int) Model {
 	return m
 }
 
+// historyLink opens or copies the link of the opened or selected commit.
+func (m Model) historyLink(open bool) tea.Cmd {
+	c := m.history.commit
+	if c == nil {
+		c = m.historyCommitAt(m.history.sel)
+	}
+	if c == nil {
+		return nil
+	}
+	provider := m.gitProvider
+	return useLink(open, noCommitLink(c, m.history.log.HasRemote), func() (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), historyTimeout)
+		defer cancel()
+		return provider.CommitLink(ctx, c.Hash)
+	})
+}
+
+// noCommitLink explains why a commit has no web page.
+func noCommitLink(c *git.Commit, hasRemote bool) string {
+	switch {
+	case !hasRemote:
+		return "No link: this repository has no remote yet."
+	case c.Unpushed:
+		return "No link yet: this commit isn't pushed."
+	}
+	return "No link: the remote has no web page."
+}
+
+// historyButtons are the actions of the opened commit.
+func (m Model) historyButtons() []sideButton {
+	if m.history.commit == nil || m.history.link == "" {
+		return nil
+	}
+	return []sideButton{
+		{key: tea.KeyPressMsg{Code: 'o', Text: "o"}, keyLabel: "o", label: "Open in browser"},
+		{key: tea.KeyPressMsg{Code: 'c', Text: "c"}, keyLabel: "c", label: "Copy link"},
+	}
+}
+
 // handleHistoryKey handles keys while the panel is open.
 func (m Model) handleHistoryKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
 	page := m.historyVisibleRows()
+	if k == "o" || k == "c" {
+		return m, m.historyLink(k == "o")
+	}
 	if m.history.commit != nil {
 		switch k {
 		case "esc", "backspace", "left":

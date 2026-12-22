@@ -18,6 +18,8 @@ type Commit struct {
 	Time    time.Time
 	Refs    []string // as git prints them: "HEAD -> main", "origin/main", "tag: v1"
 	Subject string
+
+	Unpushed bool // no remote has it, as far as the last fetch or push knows
 }
 
 // GraphLine is one line of the commit graph. Lines that only connect
@@ -32,6 +34,8 @@ type Log struct {
 	Lines     []GraphLine
 	Count     int  // number of commits in Lines
 	Truncated bool // there are older commits that are not in Lines
+	HasRemote bool // the repository has a remote to push to
+	Unpushed  int  // number of commits in Lines that no remote has
 }
 
 // CommitDetail is everything shown when a commit is opened.
@@ -69,7 +73,8 @@ func (p *ShellProvider) GetLog(ctx context.Context, limit int) (Log, error) {
 	}
 	head := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", "HEAD")
 	head.Dir = p.workDir
-	if head.Run() == nil {
+	hasHead := head.Run() == nil
+	if hasHead {
 		args = append(args, "HEAD") // also covers a detached HEAD
 	}
 	args = append(args, "--")
@@ -80,7 +85,26 @@ func (p *ShellProvider) GetLog(ctx context.Context, limit int) (Log, error) {
 	if err != nil {
 		return Log{}, err
 	}
-	return parseLog(string(out), limit), nil
+	log := parseLog(string(out), limit)
+
+	remotes, err := p.GetRemotes(ctx)
+	if err != nil {
+		return Log{}, err
+	}
+	if log.HasRemote = len(remotes.Names) > 0; !log.HasRemote {
+		return log, nil
+	}
+	unpushed, err := p.unpushed(ctx, hasHead)
+	if err != nil {
+		return Log{}, err
+	}
+	for _, l := range log.Lines {
+		if l.Commit != nil && unpushed[l.Commit.Hash] {
+			l.Commit.Unpushed = true
+			log.Unpushed++
+		}
+	}
+	return log, nil
 }
 
 func parseLog(out string, limit int) Log {

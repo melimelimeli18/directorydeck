@@ -50,6 +50,7 @@ func (m Model) hideSidePanel() Model {
 	}
 	m.history.show = false
 	m.history.commit = nil
+	m.sideNotice = ""
 	return m
 }
 
@@ -79,6 +80,7 @@ func sidePanelPassesKey(k string) bool {
 }
 
 func (m Model) handleSidePanelKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.sideNotice = ""
 	if k := msg.String(); k == "f3" || k == "alt+2" {
 		return m.hideSidePanel(), nil // "go to the viewer"
 	}
@@ -109,6 +111,43 @@ func (m Model) sideHead(left string) string {
 		lipgloss.NewStyle().Foreground(theme.CyberCyan).Render(label)
 }
 
+// sideButton is a clickable action on the second row of a side panel.
+// A click replays its key.
+type sideButton struct {
+	key             tea.KeyPressMsg
+	keyLabel, label string
+	active          bool
+}
+
+// sideButtons are the buttons of the open panel.
+func (m Model) sideButtons() []sideButton {
+	if m.history.show {
+		return m.historyButtons()
+	}
+	return nil
+}
+
+// renderSideButtons renders the buttons and returns where each one sits.
+// When they don't fit, only the keys are shown.
+func renderSideButtons(buttons []sideButton, maxWidth int) (string, []deckHitbox) {
+	for _, keyOnly := range []bool{false, true} {
+		var chips []string
+		var boxes []deckHitbox
+		x := 0
+		for _, b := range buttons {
+			chip := renderDeckChip(b.keyLabel, b.label, b.active, keyOnly)
+			w := ansi.StringWidth(chip)
+			chips = append(chips, chip)
+			boxes = append(boxes, deckHitbox{start: x, end: x + w})
+			x += w + 2
+		}
+		if x-2 <= maxWidth {
+			return strings.Join(chips, "  "), boxes
+		}
+	}
+	return "", nil
+}
+
 // renderSidePanel renders the right side while the panel is open.
 func (m Model) renderSidePanel() string {
 	title, hints, lines := "SEARCH TEXT", findHints, m.findLines()
@@ -132,6 +171,7 @@ func (m Model) renderSidePanel() string {
 
 // sidePanelClick focuses the panel and handles a click at screen position x, y.
 func (m Model) sidePanelClick(x, y int) (tea.Model, tea.Cmd) {
+	m.sideNotice = ""
 	var focusCmd tea.Cmd
 	if m.focus != PanelContent {
 		m, focusCmd = m.setFocus(PanelContent)
@@ -140,6 +180,15 @@ func (m Model) sidePanelClick(x, y int) (tea.Model, tea.Cmd) {
 	col, row := x-px-2, y-py-1 // border and padding, border
 	if row < 0 || row >= m.sideInnerHeight() {
 		return m, focusCmd
+	}
+	if row == 1 {
+		_, boxes := renderSideButtons(m.sideButtons(), m.sideInnerWidth())
+		for i, b := range boxes {
+			if col >= b.start && col < b.end {
+				nm, cmd := m.handleSidePanelKey(m.sideButtons()[i].key)
+				return nm, tea.Batch(focusCmd, cmd)
+			}
+		}
 	}
 	var nm tea.Model
 	var cmd tea.Cmd

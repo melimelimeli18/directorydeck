@@ -17,9 +17,9 @@ import (
 
 func (m Model) historyHints() string {
 	if m.history.commit != nil {
-		return "↑↓:scroll  esc:back  f6:close"
+		return "↑↓:scroll  o:browser  c:copy link  esc:back"
 	}
-	return "↑↓:choose  enter:open  r:refresh  esc:close"
+	return "↑↓:choose  enter:open  o:browser  c:copy link  esc:close"
 }
 
 // historyLines renders the text of the panel, one string per row.
@@ -35,23 +35,49 @@ func (m Model) historyLines() []string {
 	head := m.sideHead(back + muted.Render("  Commit "+m.history.commit.Short))
 	all := m.historyDetailLines(inner)
 	top := max(min(m.history.detailTop, len(all)-visible), 0)
-	return append([]string{head, ""}, all[top:min(top+visible, len(all))]...)
+	return append([]string{head, m.historyLinkRow(inner)}, all[top:min(top+visible, len(all))]...)
+}
+
+// historyLinkRow shows the link buttons of the opened commit, or why there
+// are none.
+func (m Model) historyLinkRow(inner int) string {
+	h := m.history
+	muted := lipgloss.NewStyle().Foreground(theme.MutedLavender)
+	switch {
+	case m.sideNotice != "":
+		return muted.Render(ansi.Truncate(m.sideNotice, inner, "…"))
+	case h.detailLoading:
+		return ""
+	case h.linkErr != nil:
+		return muted.Render(ansi.Truncate("Couldn't look up the link. Press r to try again.", inner, "…"))
+	case h.link == "":
+		return muted.Render(ansi.Truncate(noCommitLink(h.commit, h.log.HasRemote), inner, "…"))
+	}
+	row, _ := renderSideButtons(m.historyButtons(), inner)
+	return row
 }
 
 // historyStatus is the short text above the list.
 func (m Model) historyStatus() string {
 	h := m.history
 	switch {
+	case m.sideNotice != "":
+		return m.sideNotice
 	case h.loading:
 		return "Loading…"
 	case h.err != nil && h.loaded:
 		return "Refresh failed. Press r to try again."
 	case h.err != nil || h.log.Count == 0:
 		return ""
-	case h.log.Truncated:
-		return fmt.Sprintf("Newest %d commits", h.log.Count)
 	}
-	return plural(h.log.Count, "commit", "commits")
+	s := plural(h.log.Count, "commit", "commits")
+	if h.log.Truncated {
+		s = fmt.Sprintf("Newest %d commits", h.log.Count)
+	}
+	if h.log.Unpushed > 0 {
+		s += fmt.Sprintf(" · ↑ %d not pushed", h.log.Unpushed)
+	}
+	return s
 }
 
 // historyListLines renders the visible part of the graph.
@@ -109,15 +135,20 @@ func renderHistoryLine(l git.GraphLine, selected bool, inner int, now time.Time)
 	if refs != "" {
 		refs += " "
 	}
-	subject := ansi.Truncate(cleanLine(c.Subject), max(left-ansi.StringWidth(refs), 0), "…")
-	gap := strings.Repeat(" ", max(inner-ansi.StringWidth(graph)-1-
+	mark := ""
+	if c.Unpushed {
+		mark = "↑ "
+	}
+	subject := ansi.Truncate(cleanLine(c.Subject), max(left-len([]rune(mark))-ansi.StringWidth(refs), 0), "…")
+	gap := strings.Repeat(" ", max(inner-ansi.StringWidth(graph)-1-len([]rune(mark))-
 		ansi.StringWidth(refs)-ansi.StringWidth(subject)-ansi.StringWidth(right), 0))
 
 	if selected {
 		return lipgloss.NewStyle().Foreground(theme.VoidPurple).Background(theme.CyberCyan).Bold(true).
-			Render(graph + " " + refs + subject + gap + right)
+			Render(graph + " " + mark + refs + subject + gap + right)
 	}
 	return colorGraph(graph) + " " +
+		lipgloss.NewStyle().Foreground(theme.MatrixGreen).Bold(true).Render(mark) +
 		lipgloss.NewStyle().Foreground(theme.ElectricYellow).Bold(true).Render(refs) +
 		lipgloss.NewStyle().Foreground(theme.Silver).Render(subject) + gap +
 		lipgloss.NewStyle().Foreground(theme.MutedLavender).Render(right)
@@ -211,6 +242,7 @@ func (m Model) historyDetailLines(inner int) []string {
 	}
 
 	d := h.detail
+	out = append(out, "")
 	for i, l := range strings.Split(d.Message, "\n") {
 		if i == 0 {
 			add(bold, l)
@@ -221,6 +253,9 @@ func (m Model) historyDetailLines(inner int) []string {
 	out = append(out, "")
 	add(muted, d.Author+" <"+d.Email+">")
 	add(muted, d.Time.Local().Format("2 Jan 2006 15:04")+" · "+d.Hash)
+	if h.link != "" {
+		add(muted, h.link)
+	}
 	if refs := formatRefs(d.Refs); refs != "" {
 		add(muted, refs)
 	}

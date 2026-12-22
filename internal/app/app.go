@@ -129,6 +129,9 @@ type Model struct {
 	findSel       int // selected row
 	findTop       int // first visible row
 
+	// Result of the last side panel action, e.g. "Link copied." (dk only)
+	sideNotice string
+
 	// Commit history (dk only)
 	history historyState
 
@@ -786,6 +789,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case historyLoadedMsg:
 		return m.applyHistory(msg), nil
+
+	case sideNoticeMsg:
+		m.sideNotice = msg.text
+		return m, nil
 
 	case historyDetailMsg:
 		return m.applyHistoryDetail(msg), nil
