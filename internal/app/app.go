@@ -137,9 +137,10 @@ type Model struct {
 	// Commit history (dk only)
 	history historyState
 
-	// Remotes and tracked branches, and pull requests (dk only)
+	// Remotes and tracked branches, pull requests, pull and push (dk only)
 	remotes git.Remotes
 	prs     prState
+	sync    syncState
 
 	// Where the focus goes when search or history closes (dk only)
 	sideReturn PanelID
@@ -537,6 +538,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.deck && msg.String() == "f7" {
 			return m.runDeckCommand("prs")
 		}
+		if m.deck && msg.String() == "f8" {
+			return m.runDeckCommand("pull")
+		}
+		if m.deck && msg.String() == "f9" {
+			return m.runDeckCommand("push")
+		}
 		if m.deck && msg.String() == "alt+z" {
 			m.content = m.content.SetWrap(!m.content.Wrap())
 			return m, nil
@@ -810,6 +817,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case prsLoadedMsg:
 		return m.applyPRs(msg), nil
+
+	case syncPlanMsg:
+		return m.applySyncPlan(msg)
+
+	case syncDoneMsg:
+		return m.applySyncDone(msg)
 
 	case prDetailMsg:
 		return m.applyPRDetail(msg), nil

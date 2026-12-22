@@ -118,6 +118,18 @@ func deckCommands() []deckCommand {
 			run: func(m Model) (tea.Model, tea.Cmd) { return m.togglePRs() },
 		},
 		{
+			id: "pull", title: "Pull: get new commits from the remote", short: "Pull", keyLabel: "F8",
+			keywords: []string{"fetch", "download", "update", "sync", "tarik", "ambil", "perbarui"},
+			enabled:  canPull, inBar: canPull, active: func(m Model) bool { return m.sync.show && m.sync.pull },
+			run: func(m Model) (tea.Model, tea.Cmd) { return m.toggleSync(true) },
+		},
+		{
+			id: "push", title: "Push: send your commits to the remote", short: "Push", keyLabel: "F9",
+			keywords: []string{"upload", "publish", "sync", "kirim", "unggah"},
+			enabled:  canPush, inBar: hasUnsent, active: func(m Model) bool { return m.sync.show && !m.sync.pull },
+			run: func(m Model) (tea.Model, tea.Cmd) { return m.toggleSync(false) },
+		},
+		{
 			id: "search", title: "Search files by name", keyLabel: "/",
 			keywords: []string{"filter", "file name", "cari", "nama file"},
 			run: func(m Model) (tea.Model, tea.Cmd) {
@@ -248,6 +260,8 @@ func (m Model) renderDeckHelp() string {
 		row("F4", "Show or hide the Git panel"),
 		row("F6", "Show commit history: messages, branches and changes"),
 		row("F7", "Show pull requests: checks, reviews and state"),
+		row("F8", "Pull: see what is new, then get it"),
+		row("F9", "Push: see what will be sent, then send it"),
 		row("o  c", "On a commit or pull request: open in the browser, copy link"),
 		row("Space", "Stage or unstage the selected file"),
 		row("c", "Commit staged files (in the Git panel)"),

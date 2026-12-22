@@ -55,6 +55,9 @@ const (
 	fieldSep  = "\x1f"
 	commitSep = "\x1e"
 
+	// commitFormat is read by parseLog.
+	commitFormat = "%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%D%x1f%s"
+
 	// maxCommitBytes caps how much of one commit is read.
 	maxCommitBytes = 1 << 20
 )
@@ -66,7 +69,7 @@ func (p *ShellProvider) GetLog(ctx context.Context, limit int) (Log, error) {
 	// a slow log must not hold up staging or the status refresh.
 	args := []string{
 		"--no-optional-locks", "log", "--graph", "--no-color", "--no-show-signature",
-		"--format=" + strings.Join([]string{"%x1e%H", "%h", "%an", "%aI", "%D", "%s"}, "%x1f"),
+		"--format=" + commitFormat,
 		// One extra commit tells us whether there are more.
 		"-n", strconv.Itoa(limit + 1),
 		"--branches", "--tags", "--remotes",

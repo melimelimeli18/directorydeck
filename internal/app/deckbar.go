@@ -31,11 +31,11 @@ func (m Model) deckBarCommands() []deckCommand {
 // deckBarDropOrder is the order in which chips are left out when the bar is
 // too narrow even with key-only chips. Help, Commands and Quit always stay:
 // with those three, everything else can still be reached.
-var deckBarDropOrder = []string{"commit", "stage", "prs", "history", "git", "view", "files", "find"}
+var deckBarDropOrder = []string{"commit", "stage", "prs", "push", "pull", "history", "git", "view", "files", "find"}
 
 // deckBarUnlabelOrder is the order in which chips lose their label (the key
 // stays) when the bar is too narrow. Commit has no key, so it keeps its label.
-var deckBarUnlabelOrder = []string{"view", "files", "find", "git", "help", "stage", "palette", "prs", "history", "quit"}
+var deckBarUnlabelOrder = []string{"view", "files", "find", "git", "help", "stage", "palette", "prs", "pull", "push", "history", "quit"}
 
 // deckBarLayout renders the chips and returns where each one sits.
 // The bar has one cell of left padding (theme.StatusBarStyle), so chips start at x=1.
