@@ -77,7 +77,7 @@ func deckCommands() []deckCommand {
 		{
 			id: "view", title: "Go to the viewer (again for full screen)", short: "View", keyLabel: "F3",
 			keywords: []string{"open", "read", "fullscreen", "lihat", "baca"},
-			inBar:    always, active: func(m Model) bool { return m.focus == PanelContent },
+			inBar:    always, active: func(m Model) bool { return m.focus == PanelContent && !m.sidePanelOpen() },
 			run: pressKey(tea.KeyPressMsg{Code: tea.KeyF3}),
 		},
 		{
@@ -104,13 +104,13 @@ func deckCommands() []deckCommand {
 			id: "find", title: "Search text in all files", short: "Find", keyLabel: "F5",
 			keywords: []string{"grep", "find in files", "content", "text", "cari teks", "isi"},
 			inBar:    always, active: func(m Model) bool { return m.showFind },
-			run: func(m Model) (tea.Model, tea.Cmd) { return m.openFind() },
+			run: func(m Model) (tea.Model, tea.Cmd) { return m.toggleFind() },
 		},
 		{
 			id: "history", title: "Show commit history (tree with messages)", short: "History", keyLabel: "F6",
 			keywords: []string{"log", "graph", "branches", "riwayat", "pohon", "pesan"},
 			enabled:  inRepo, inBar: inRepo, active: func(m Model) bool { return m.history.show },
-			run: func(m Model) (tea.Model, tea.Cmd) { return m.openHistory() },
+			run: func(m Model) (tea.Model, tea.Cmd) { return m.toggleHistory() },
 		},
 		{
 			id: "search", title: "Search files by name", keyLabel: "/",
@@ -351,12 +351,16 @@ func (m Model) deckGitEmptyText() string {
 	return "No changes. Everything is committed. F6 shows past commits."
 }
 
-// deckWrapHint is the word wrap part of the viewer's bottom hints.
-func (m Model) deckWrapHint() string {
+// withWrapHint adds the word wrap key to the viewer's hints if it fits.
+func (m Model) withWrapHint(hints string) string {
+	full := hints + "  alt+z:wrap"
 	if m.content.Wrap() {
-		return "  alt+z:unwrap"
+		full = hints + "  alt+z:unwrap"
 	}
-	return "  alt+z:wrap"
+	if lipgloss.Width(full) > m.layout.RightWidth-8 {
+		return hints
+	}
+	return full
 }
 
 // deckBarCommandAt returns the command under screen column x of the bar.

@@ -46,7 +46,7 @@ func historyDeck(t *testing.T, w, h int) Model {
 }
 
 func TestHistoryShowsMessages(t *testing.T) {
-	screen := ansi.Strip(historyDeck(t, 120, 40).renderHistory())
+	screen := ansi.Strip(screenOf(historyDeck(t, 120, 40)))
 	for _, want := range []string{
 		"● (*main, origin/main) merge feature", "│ ● add login page", "● (v1) first commit",
 		"Ada", "2h ago", "3 commits",
@@ -59,13 +59,13 @@ func TestHistoryStates(t *testing.T) {
 	m := readyDeck(t, 120, 40)
 	m.isGitRepo = true
 	m, _ = press(t, m, tea.KeyPressMsg{Code: tea.KeyF6})
-	assert.Contains(t, ansi.Strip(m.renderHistory()), "Loading…")
+	assert.Contains(t, ansi.Strip(screenOf(m)), "Loading…")
 
 	nm, _ := m.Update(historyLoadedMsg{seq: m.history.seq})
-	assert.Contains(t, ansi.Strip(nm.(Model).renderHistory()), "No commits yet.")
+	assert.Contains(t, ansi.Strip(screenOf(nm.(Model))), "No commits yet.")
 
 	nm, _ = m.Update(historyLoadedMsg{seq: m.history.seq, err: errors.New("exit status 128")})
-	screen := ansi.Strip(nm.(Model).renderHistory())
+	screen := ansi.Strip(screenOf(nm.(Model)))
 	assert.Contains(t, screen, "Couldn't read the commit history.")
 	assert.NotContains(t, screen, "128", "raw errors stay off screen")
 	assert.NotContains(t, screen, "No commits yet")
@@ -82,7 +82,7 @@ func TestHistoryKeys(t *testing.T) {
 	m, cmd := press(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	require.NotNil(t, cmd)
 	require.NotNil(t, m.history.commit)
-	assert.Contains(t, ansi.Strip(m.renderHistory()), "Loading commit…")
+	assert.Contains(t, ansi.Strip(screenOf(m)), "Loading commit…")
 
 	nm, _ := m.Update(historyDetailMsg{hash: "aaa", detail: git.CommitDetail{Message: "wrong"}})
 	assert.True(t, nm.(Model).history.detailLoading, "another commit's result is dropped")
@@ -92,7 +92,7 @@ func TestHistoryKeys(t *testing.T) {
 		Changes: []string{" login.go | 1 +", "", "diff --git a/login.go b/login.go", "@@ -0,0 +1 @@", "+package login"},
 	}})
 	m = nm.(Model)
-	screen := ansi.Strip(m.renderHistory())
+	screen := ansi.Strip(screenOf(m))
 	for _, want := range []string{"‹ Back", "Why it was needed.", "login.go | 1 +", "+package login"} {
 		assert.Contains(t, screen, want)
 	}
@@ -106,27 +106,20 @@ func TestHistoryKeys(t *testing.T) {
 	assert.False(t, closed.history.show)
 
 	quit, _ := press(t, m, tea.KeyPressMsg{Code: tea.KeyF10})
-	assert.False(t, quit.history.show)
 	assert.True(t, quit.showQuit, "F10 still asks to quit")
 }
 
 func TestHistoryMouse(t *testing.T) {
 	m := historyDeck(t, 120, 40)
-	click := func(m Model, x, y int) Model {
-		nm, _ := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
-		return nm.(Model)
-	}
-	x, y := findCell(t, m.renderHistory(), "add login page")
-	open := click(m, x, y)
+	x, y := findCell(t, screenOf(m), "add login page")
+	open := clickAt(m, x, y)
 	require.NotNil(t, open.history.commit)
 	assert.Equal(t, "bbb", open.history.commit.Hash)
 
-	x, y = findCell(t, open.renderHistory(), "Back")
-	back := click(open, x, y)
+	x, y = findCell(t, screenOf(open), "Back")
+	back := clickAt(open, x, y)
 	assert.True(t, back.history.show)
 	assert.Nil(t, back.history.commit)
-
-	assert.False(t, click(m, 0, 0).history.show, "a click outside closes")
 }
 
 func TestHistoryScrolls(t *testing.T) {
@@ -138,17 +131,17 @@ func TestHistoryScrolls(t *testing.T) {
 	log.Count = 100
 	nm, _ := m.Update(historyLoadedMsg{seq: m.history.seq, log: log})
 	m, _ = press(t, nm.(Model), tea.KeyPressMsg{Code: tea.KeyEnd})
-	assert.Contains(t, ansi.Strip(m.renderHistory()), "commit-99.")
+	assert.Contains(t, ansi.Strip(screenOf(m)), "commit-99.")
 
-	nm, _ = m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
-	assert.NotContains(t, ansi.Strip(nm.(Model).renderHistory()), "commit-99.")
+	nm, _ = m.Update(tea.MouseWheelMsg{X: 60, Y: 8, Button: tea.MouseWheelUp})
+	assert.NotContains(t, ansi.Strip(screenOf(nm.(Model))), "commit-99.")
 }
 
 func TestHistoryFitsNarrowTerminals(t *testing.T) {
 	for _, w := range []int{160, 100, 60, 40, 32} {
 		m := historyDeck(t, w, 24)
 		m.history.log.Lines[0].Commit.Subject = strings.Repeat("panjang 漢字 ", 40)
-		lines := strings.Split(m.renderHistory(), "\n")
+		lines := strings.Split(screenOf(m), "\n")
 		assert.Len(t, lines, 24, "width %d", w)
 		for _, l := range lines {
 			assert.LessOrEqual(t, ansi.StringWidth(l), w, "width %d", w)

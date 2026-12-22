@@ -29,8 +29,7 @@ const (
 	findLimit     = 500
 	findDebounce  = 200 * time.Millisecond
 	findTimeout   = 15 * time.Second
-	findMaxWidth  = 140
-	findFixedRows = 5 // title, input, blank above results, blank and footer below
+	findFixedRows = 3 // status, input and blank line above the results
 )
 
 // findDebounceMsg fires after typing pauses; seq ties it to one query.
@@ -50,6 +49,15 @@ type findRow struct {
 	file, match int
 }
 
+// toggleFind is F5: open the panel, go to it if it is open but not focused,
+// or close it.
+func (m Model) toggleFind() (tea.Model, tea.Cmd) {
+	if m.showFind && m.sidePanelFocused() {
+		return m.leaveSidePanel()
+	}
+	return m.openFind()
+}
+
 // openFind shows the search panel. The previous query and results are kept.
 func (m Model) openFind() (tea.Model, tea.Cmd) {
 	if !m.findReady {
@@ -59,16 +67,10 @@ func (m Model) openFind() (tea.Model, tea.Cmd) {
 		m.findInput.CharLimit = 120
 		m.findReady = true
 	}
+	m, focusCmd := m.enterSidePanel()
+	m.history.show = false
 	m.showFind = true
-	m.showHelp = false
-	cmd := m.findInput.Focus()
-	return m, cmd
-}
-
-func (m Model) closeFind() Model {
-	m.showFind = false
-	m.findInput.Blur()
-	return m
+	return m, tea.Batch(focusCmd, m.findInput.Focus())
 }
 
 // findRows flattens the results into header and match rows.
@@ -85,18 +87,15 @@ func (m Model) findRows() []findRow {
 
 // findVisibleRows is how many result rows fit in the panel.
 func (m Model) findVisibleRows() int {
-	return max(m.findBoxHeight()-2-findFixedRows, 1)
+	return max(m.sideInnerHeight()-findFixedRows, 1)
 }
-
-func (m Model) findBoxHeight() int { return max(m.height-2, 10) }
-func (m Model) findBoxWidth() int  { return max(min(m.width-2, findMaxWidth), 30) }
 
 // handleFindKey handles keys while the panel is open.
 func (m Model) handleFindKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	rows := m.findRows()
 	switch msg.String() {
-	case "esc", "f5":
-		return m.closeFind(), nil
+	case "esc":
+		return m.leaveSidePanel()
 	case "up", "ctrl+k":
 		m.findSel = m.nextMatchRow(rows, m.findSel, -1)
 		m = m.findKeepVisible()
@@ -211,7 +210,7 @@ func (m Model) openFindRow(i int) (tea.Model, tea.Cmd) {
 	line, query := f.Matches[mi].Line, m.findQuery
 
 	m.findSel = i
-	m = m.closeFind()
+	m = m.hideSidePanel()
 	nm, focusCmd := m.setFocus(PanelContent)
 	return nm, tea.Batch(focusCmd, func() tea.Msg {
 		return content.OpenFileAtMsg{Path: path, Line: line, Highlight: query}
@@ -245,12 +244,12 @@ func plural(n int, one, many string) string {
 	return fmt.Sprintf("%d %s", n, many)
 }
 
-// findBox renders the panel (not yet centred).
-func (m Model) findBox() string {
-	width := m.findBoxWidth()
-	inner := width - 4 // border + horizontal padding
+const findHints = "↑↓:choose  enter:open  esc:close"
 
-	title := lipgloss.NewStyle().Foreground(theme.MagentaBlaze).Bold(true)
+// findLines renders the text of the panel, one string per row.
+func (m Model) findLines() []string {
+	inner := m.sideInnerWidth()
+
 	prompt := lipgloss.NewStyle().Foreground(theme.CyberCyan).Bold(true)
 	muted := lipgloss.NewStyle().Foreground(theme.MutedLavender)
 	fileS := lipgloss.NewStyle().Foreground(theme.CyberCyan).Bold(true)
@@ -259,15 +258,17 @@ func (m Model) findBox() string {
 	hit := lipgloss.NewStyle().Foreground(theme.ElectricYellow).Bold(true).Underline(true)
 	selected := lipgloss.NewStyle().Foreground(theme.VoidPurple).Background(theme.CyberCyan).Bold(true)
 
-	status := muted.Render(m.findStatus())
-	head := title.Render("Search text in files")
-	gap := max(inner-lipgloss.Width(head)-lipgloss.Width(status), 1)
-
-	m.findInput.SetWidth(inner - 2)
+	m.findInput.SetWidth(max(inner-3, 1)) // prompt and cursor
 	lines := []string{
-		head + strings.Repeat(" ", gap) + status,
+		m.sideHead(muted.Render(m.findStatus())),
 		prompt.Render("› ") + m.findInput.View(),
 		"",
+	}
+
+	note := func(s string) {
+		for _, l := range strings.Split(ansi.Wrap(s, inner, ""), "\n") {
+			lines = append(lines, muted.Render(l))
+		}
 	}
 
 	rows := m.findRows()
@@ -275,9 +276,9 @@ func (m Model) findBox() string {
 	q := strings.TrimSpace(m.findInput.Value())
 	switch {
 	case len(rows) == 0 && !m.findSearching && m.findErr == nil && len([]rune(q)) >= findMinQuery:
-		lines = append(lines, muted.Render("No file contains \""+q+"\"."))
+		note("No file contains \"" + q + "\".")
 	case len(rows) == 0 && len([]rune(q)) < findMinQuery:
-		lines = append(lines, muted.Render("Results show each file, with its matching lines below it."))
+		note("Results show each file, with its matching lines below it.")
 	}
 
 	for i := m.findTop; i < len(rows) && i < m.findTop+visible; i++ {
@@ -300,34 +301,12 @@ func (m Model) findBox() string {
 		lines = append(lines, lineNo.Render(num)+highlightAll(snippet, m.findQuery, text, hit))
 	}
 
-	// Fill so the footer stays at the bottom.
-	for len(lines) < 3+visible {
-		lines = append(lines, "")
-	}
-	lines = append(lines, "", muted.Render("↑↓ choose · Enter open at that line · Esc close · click a line · F5 close"))
-
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(theme.CyberCyan).
-		Padding(0, 1).
-		Width(width).
-		Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
+	return lines
 }
 
-// renderFind renders the centred panel.
-func (m Model) renderFind() string {
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, m.findBox())
-}
-
-// findClick opens the clicked line; a click outside the panel closes it.
-func (m Model) findClick(x, y int) (tea.Model, tea.Cmd) {
-	box := m.findBox()
-	ox, oy := m.overlayOrigin(box)
-	w, h := lipgloss.Width(box), lipgloss.Height(box)
-	if x < ox || x >= ox+w || y < oy || y >= oy+h {
-		return m.closeFind(), nil
-	}
-	i := y - oy - 1 - 3 // border, then title, input and blank line
+// findClick opens the result on the clicked row.
+func (m Model) findClick(row int) (tea.Model, tea.Cmd) {
+	i := row - findFixedRows
 	if i < 0 || i >= m.findVisibleRows() {
 		return m, nil
 	}

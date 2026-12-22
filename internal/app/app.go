@@ -131,6 +131,9 @@ type Model struct {
 
 	// Commit history (dk only)
 	history historyState
+
+	// Where the focus goes when search or history closes (dk only)
+	sideReturn PanelID
 }
 
 // New creates a new application model with the original Vibe Commander behaviour.
@@ -507,25 +510,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleAIDialog(msg)
 		}
 
-		// dk: commit history, search panel and command palette
-		if m.deck && m.history.show {
-			return m.handleHistoryKey(msg)
-		}
-		if m.deck && m.showFind {
-			return m.handleFindKey(msg)
-		}
+		// dk: command palette, then search or history on the right
 		if m.deck && m.showPalette {
 			return m.handlePaletteKey(msg)
 		}
+		if m.sidePanelFocused() && !m.showHelp && !sidePanelPassesKey(msg.String()) {
+			return m.handleSidePanelKey(msg)
+		}
 		if m.deck && m.isGitRepo && msg.String() == "f6" {
-			return m.openHistory()
+			return m.toggleHistory()
 		}
 		if m.deck && msg.String() == "alt+z" {
 			m.content = m.content.SetWrap(!m.content.Wrap())
 			return m, nil
 		}
 		if m.deck && msg.String() == "f5" {
-			return m.openFind()
+			return m.toggleFind()
 		}
 		if m.deck && msg.String() == "ctrl+p" && m.focus != PanelMiniBuffer {
 			return m.openPalette()
@@ -799,6 +799,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 
 	case content.OpenFileMsg:
+		m = m.hideSidePanel() // the viewer takes the right side back
 		// Route to content pane
 		var cmd tea.Cmd
 		m.content, cmd = m.content.Update(msg)
@@ -861,12 +862,6 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.deck && m.showPalette {
 				return m.paletteClick(mouse.X, mouse.Y)
 			}
-			if m.deck && m.history.show {
-				return m.historyClick(mouse.X, mouse.Y)
-			}
-			if m.deck && m.showFind {
-				return m.findClick(mouse.X, mouse.Y)
-			}
 			if m.deck && mouse.Y == m.height-1 {
 				if id, ok := m.deckBarCommandAt(mouse.X); ok {
 					return m.runDeckCommand(id)
@@ -882,6 +877,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 
 			targetPanel := m.panelAtPosition(mouse.X, mouse.Y)
+
+			if targetPanel == PanelContent && m.sidePanelOpen() {
+				return m.sidePanelClick(mouse.X, mouse.Y)
+			}
 
 			// Check for header click on content panel to switch sources
 			if targetPanel == PanelContent && m.content.HasMultipleSources() {
@@ -959,11 +958,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case tea.MouseWheelMsg:
-		if m.deck && m.history.show {
-			return m.historyWheel(msg), nil
-		}
-		if m.deck && m.showFind {
-			return m.findWheel(msg), nil
+		if mouse := msg.Mouse(); m.sidePanelOpen() && m.panelAtPosition(mouse.X, mouse.Y) == PanelContent {
+			return m.sidePanelWheel(msg), nil
 		}
 		// Route wheel events to the appropriate panel for scrolling
 		cmd := m.routeMouseToPanel(msg)
@@ -1124,22 +1120,6 @@ func (m Model) View() tea.View {
 		return v
 	}
 
-	// dk: commit history
-	if m.history.show {
-		v := tea.NewView(m.renderHistory())
-		v.AltScreen = true
-		v.MouseMode = tea.MouseModeCellMotion
-		return v
-	}
-
-	// dk: search panel
-	if m.showFind {
-		v := tea.NewView(m.renderFind())
-		v.AltScreen = true
-		v.MouseMode = tea.MouseModeCellMotion
-		return v
-	}
-
 	// dk: command palette
 	if m.showPalette {
 		v := tea.NewView(m.renderPalette())
@@ -1251,6 +1231,10 @@ func (m Model) renderLeftPanel() string {
 
 // renderRightPanel renders the content panel.
 func (m Model) renderRightPanel() string {
+	if m.sidePanelOpen() {
+		return m.renderSidePanel()
+	}
+
 	focused := m.focus == PanelContent
 
 	mode := m.content.Mode()
@@ -1269,7 +1253,7 @@ func (m Model) renderRightPanel() string {
 			bottomHints = "↑↓:scroll"
 		}
 		if m.deck {
-			bottomHints += m.deckWrapHint()
+			bottomHints = m.withWrapHint(bottomHints)
 		}
 	}
 
@@ -1957,6 +1941,9 @@ func (m *Model) routeMouseClickToPanel(msg tea.MouseClickMsg) tea.Cmd {
 			m.gitPanel, cmd = m.gitPanel.Update(tea.MouseClickMsg(adjustedMouse))
 		}
 	case PanelContent:
+		if m.sidePanelOpen() {
+			break // the viewer is hidden
+		}
 		// Adjust X coordinate relative to content panel (starts at LeftWidth)
 		contentX, _, _, _ := m.layout.RightPanelBounds()
 		adjustedMouse := mouse
@@ -1998,6 +1985,9 @@ func (m *Model) routeMouseToPanel(msg tea.Msg) tea.Cmd {
 	case PanelFileTree:
 		m.fileTree, cmd = m.fileTree.Update(msg)
 	case PanelContent:
+		if m.sidePanelOpen() {
+			break // the viewer is hidden
+		}
 		// Adjust X coordinate relative to content panel (starts at LeftWidth)
 		contentX, _, _, _ := m.layout.RightPanelBounds()
 		switch mm := msg.(type) {

@@ -80,7 +80,7 @@ func TestFindGroupsMatchesUnderTheirFile(t *testing.T) {
 	require.Len(t, m.findRes.Files, 2)
 	assert.Equal(t, 3, m.findRes.Total)
 
-	screen := ansi.Strip(m.renderFind())
+	screen := ansi.Strip(screenOf(m))
 	assert.Contains(t, screen, "3 matches in 2 files")
 
 	// File name, then its matching lines (with line numbers) right below it.
@@ -104,10 +104,10 @@ func TestFindGroupsMatchesUnderTheirFile(t *testing.T) {
 
 func TestFindEmptyAndShortQueries(t *testing.T) {
 	m, _ := findDeck(t)
-	assert.Contains(t, ansi.Strip(m.renderFind()), "Type at least 2 characters")
+	assert.Contains(t, ansi.Strip(screenOf(m)), "Type at least 2 characters")
 
 	m = searchFor(t, m, "zzz-nope")
-	screen := ansi.Strip(m.renderFind())
+	screen := ansi.Strip(screenOf(m))
 	assert.Contains(t, screen, "No matches")
 	assert.Contains(t, screen, `No file contains "zzz-nope".`)
 }
@@ -164,7 +164,7 @@ func TestFindClick(t *testing.T) {
 	m, _ := findDeck(t)
 	m = searchFor(t, m, "product")
 
-	x, y := findCell(t, m.renderFind(), "// product name")
+	x, y := findCell(t, screenOf(m), "// product name")
 	nm, cmd := m.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	assert.False(t, nm.(Model).showFind)
 
@@ -177,14 +177,14 @@ func TestFindClick(t *testing.T) {
 	require.NotNil(t, open)
 	assert.Equal(t, 3, open.Line)
 
-	t.Run("outside closes and keeps the query", func(t *testing.T) {
+	t.Run("Close keeps the query", func(t *testing.T) {
 		m, _ := findDeck(t)
 		m = searchFor(t, m, "product")
-		nm, _ := m.Update(tea.MouseClickMsg{X: 0, Y: 0, Button: tea.MouseLeft})
-		got := nm.(Model)
+		x, y := findCell(t, screenOf(m), "✕ Close")
+		got := clickAt(m, x, y)
 		assert.False(t, got.showFind)
 
-		nm, _ = got.Update(tea.KeyPressMsg{Code: tea.KeyF5})
+		nm, _ := got.Update(tea.KeyPressMsg{Code: tea.KeyF5})
 		assert.Equal(t, "product", nm.(Model).findInput.Value(), "reopening keeps the last search")
 	})
 }

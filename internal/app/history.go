@@ -13,7 +13,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/avitaltamir/vibecommander/internal/git"
 )
@@ -21,7 +20,7 @@ import (
 const (
 	historyLimit     = 500
 	historyTimeout   = 15 * time.Second
-	historyFixedRows = 4 // title and blank above the content, blank and footer below
+	historyFixedRows = 2 // status and blank line above the content
 )
 
 // historyState is everything the history panel remembers.
@@ -57,13 +56,26 @@ type historyDetailMsg struct {
 	err    error
 }
 
+// toggleHistory is F6: open the panel, go to it if it is open but not
+// focused, or close it.
+func (m Model) toggleHistory() (tea.Model, tea.Cmd) {
+	switch {
+	case m.history.show && m.sidePanelFocused():
+		return m.leaveSidePanel()
+	case m.history.show:
+		return m.enterSidePanel()
+	}
+	return m.openHistory()
+}
+
 // openHistory shows the panel and reads the history again. The previous list
 // stays visible while the new one loads.
 func (m Model) openHistory() (tea.Model, tea.Cmd) {
+	m, focusCmd := m.enterSidePanel()
+	m = m.hideSidePanel()
 	m.history.show = true
-	m.history.commit = nil
-	m.showHelp = false
-	return m.loadHistory()
+	nm, cmd := m.loadHistory()
+	return nm, tea.Batch(focusCmd, cmd)
 }
 
 func (m Model) loadHistory() (tea.Model, tea.Cmd) {
@@ -76,12 +88,6 @@ func (m Model) loadHistory() (tea.Model, tea.Cmd) {
 		log, err := provider.GetLog(ctx, historyLimit)
 		return historyLoadedMsg{seq: seq, log: log, err: err}
 	}
-}
-
-func (m Model) closeHistory() Model {
-	m.history.show = false
-	m.history.commit = nil
-	return m
 }
 
 // applyHistory shows a loaded graph and keeps the same commit selected.
@@ -130,7 +136,7 @@ func (m Model) nextCommitLine(i, dir int) int {
 }
 
 func (m Model) historyVisibleRows() int {
-	return max(m.findBoxHeight()-2-historyFixedRows, 1)
+	return max(m.sideInnerHeight()-historyFixedRows, 1)
 }
 
 func (m Model) historyKeepVisible() Model {
@@ -192,7 +198,7 @@ func (m Model) applyHistoryDetail(msg historyDetailMsg) Model {
 }
 
 func (m Model) scrollHistoryDetail(by int) Model {
-	maxTop := max(len(m.historyDetailLines(m.findBoxWidth()-4))-m.historyVisibleRows(), 0)
+	maxTop := max(len(m.historyDetailLines(m.sideInnerWidth()))-m.historyVisibleRows(), 0)
 	m.history.detailTop = max(min(m.history.detailTop+by, maxTop), 0)
 	return m
 }
@@ -200,14 +206,6 @@ func (m Model) scrollHistoryDetail(by int) Model {
 // handleHistoryKey handles keys while the panel is open.
 func (m Model) handleHistoryKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
-	switch k {
-	case "f6":
-		return m.closeHistory(), nil
-	case "f1", "f2", "f3", "f4", "f5", "f10", "ctrl+p", "ctrl+q":
-		// Nothing is being typed here, so the other main keys keep working.
-		return m.closeHistory().Update(msg)
-	}
-
 	page := m.historyVisibleRows()
 	if m.history.commit != nil {
 		switch k {
@@ -233,7 +231,7 @@ func (m Model) handleHistoryKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch k {
 	case "esc":
-		return m.closeHistory(), nil
+		return m.leaveSidePanel()
 	case "up", "k":
 		return m.moveHistory(-1, 1), nil
 	case "down", "j":
@@ -254,23 +252,16 @@ func (m Model) handleHistoryKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// historyClick opens the clicked commit. In an opened commit, a click on the
-// title row goes back. A click outside the panel closes it.
-func (m Model) historyClick(x, y int) (tea.Model, tea.Cmd) {
-	box := m.historyBox()
-	ox, oy := m.overlayOrigin(box)
-	w, h := lipgloss.Width(box), lipgloss.Height(box)
-	if x < ox || x >= ox+w || y < oy || y >= oy+h {
-		return m.closeHistory(), nil
-	}
-	row := y - oy - 1 // below the border
+// historyClick opens the commit on the clicked row. In an opened commit, a
+// click on the first row goes back.
+func (m Model) historyClick(row int) (tea.Model, tea.Cmd) {
 	if m.history.commit != nil {
 		if row == 0 {
 			m.history.commit = nil
 		}
 		return m, nil
 	}
-	i := row - 2 // title and blank line
+	i := row - historyFixedRows
 	if i < 0 || i >= m.historyVisibleRows() {
 		return m, nil
 	}

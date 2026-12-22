@@ -15,54 +15,30 @@ import (
 	"github.com/avitaltamir/vibecommander/internal/theme"
 )
 
-// historyBox renders the panel (not yet centred).
-func (m Model) historyBox() string {
-	width := m.findBoxWidth()
-	inner := width - 4 // border + horizontal padding
-	visible := m.historyVisibleRows()
+func (m Model) historyHints() string {
+	if m.history.commit != nil {
+		return "↑↓:scroll  esc:back  f6:close"
+	}
+	return "↑↓:choose  enter:open  r:refresh  esc:close"
+}
+
+// historyLines renders the text of the panel, one string per row.
+func (m Model) historyLines() []string {
+	inner, visible := m.sideInnerWidth(), m.historyVisibleRows()
 	muted := lipgloss.NewStyle().Foreground(theme.MutedLavender)
 
-	var title, status, footer string
-	var body []string
-	if m.history.commit != nil {
-		title, status = "‹ Back", "Commit "+m.history.commit.Short
-		footer = "↑↓ scroll · Esc or click Back · F6 close"
-		all := m.historyDetailLines(inner)
-		top := max(min(m.history.detailTop, len(all)-visible), 0)
-		body = all[top:min(top+visible, len(all))]
-	} else {
-		title, status = "Commit history", m.historyStatus()
-		footer = "↑↓ choose · Enter or click to open · r refresh · Esc close"
-		body = m.historyListLines(inner, visible)
+	if m.history.commit == nil {
+		head := m.sideHead(muted.Render(m.historyStatus()))
+		return append([]string{head, ""}, m.historyListLines(inner, visible)...)
 	}
-
-	title = ansi.Truncate(title, inner, "…")
-	status = ansi.Truncate(status, max(inner-lipgloss.Width(title)-1, 0), "…")
-	gap := max(inner-lipgloss.Width(title)-lipgloss.Width(status), 0)
-	lines := []string{
-		lipgloss.NewStyle().Foreground(theme.MagentaBlaze).Bold(true).Render(title) +
-			strings.Repeat(" ", gap) + muted.Render(status),
-		"",
-	}
-	lines = append(lines, body...)
-	for len(lines) < 2+visible {
-		lines = append(lines, "")
-	}
-	lines = append(lines, "", muted.Render(ansi.Truncate(footer, inner, "…")))
-
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(theme.CyberCyan).
-		Padding(0, 1).
-		Width(width).
-		Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
+	back := lipgloss.NewStyle().Foreground(theme.MagentaBlaze).Bold(true).Render("‹ Back")
+	head := m.sideHead(back + muted.Render("  Commit "+m.history.commit.Short))
+	all := m.historyDetailLines(inner)
+	top := max(min(m.history.detailTop, len(all)-visible), 0)
+	return append([]string{head, ""}, all[top:min(top+visible, len(all))]...)
 }
 
-func (m Model) renderHistory() string {
-	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, m.historyBox())
-}
-
-// historyStatus is the short text at the top right of the list.
+// historyStatus is the short text above the list.
 func (m Model) historyStatus() string {
 	h := m.history
 	switch {
