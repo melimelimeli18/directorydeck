@@ -472,6 +472,16 @@ func (m Model) SetSize(width, height int) Model {
 	return m
 }
 
+// SetWrap turns word wrap on or off for files and diffs.
+func (m Model) SetWrap(on bool) Model {
+	m.viewer = m.viewer.SetWrap(on)
+	m.diff = m.diff.SetWrap(on)
+	return m
+}
+
+// Wrap returns whether long lines are wrapped.
+func (m Model) Wrap() bool { return m.viewer.Wrap() }
+
 // ScrollPercent returns the scroll position of the current view.
 func (m Model) ScrollPercent() float64 {
 	switch m.mode {

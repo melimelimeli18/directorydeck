@@ -17,6 +17,7 @@ import (
 	"github.com/alecthomas/chroma/v2/styles"
 	"github.com/avitaltamir/vibecommander/internal/components"
 	"github.com/avitaltamir/vibecommander/internal/selection"
+	"github.com/avitaltamir/vibecommander/internal/softwrap"
 	"github.com/avitaltamir/vibecommander/internal/theme"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -45,6 +46,7 @@ type Model struct {
 	content  string
 	ready    bool
 	err      error
+	wrap     bool // word wrap (see wrap.go)
 
 	// Search
 	searching    bool
@@ -354,10 +356,23 @@ func (m Model) renderContent() string {
 		} else if hasSelection && i < len(rawLines) {
 			// Render with selection highlighting on top of syntax highlighting
 			lineNum = lineNumStyle.Render(padLeft(i+1, 4))
-			lineContent = m.renderLineWithSelection(highlightedLines[i], i)
+			if m.wrap {
+				lineContent = m.wrappedSelection(highlightedLines[i], rawLines[i], i)
+			} else {
+				lineContent = m.renderLineWithSelection(highlightedLines[i], i)
+			}
 		} else {
 			lineNum = lineNumStyle.Render(padLeft(i+1, 4))
 			lineContent = highlightedLines[i]
+		}
+
+		if m.wrap {
+			raw := ansi.Strip(highlightedLines[i])
+			if i < len(rawLines) {
+				raw = rawLines[i]
+			}
+			rows := softwrap.Wrap(lineContent, raw, m.wrapWidth())
+			lineContent = strings.Join(rows, "\n    "+sep)
 		}
 
 		result.WriteString(lineNum)
@@ -566,7 +581,7 @@ func (m *Model) goToLine(line int, highlight string) {
 		m.scrollToCurrentMatch()
 		return
 	}
-	m.viewport.SetYOffset(max(line-1-m.viewport.Height()/2, 0))
+	m.viewport.SetYOffset(max(m.rowOfLine(line-1)-m.viewport.Height()/2, 0))
 }
 
 // LoadFile loads a file into the viewer.
@@ -622,6 +637,10 @@ func (m Model) Blur() Model {
 
 // SetSize updates the component's dimensions.
 func (m Model) SetSize(width, height int) Model {
+	top, rewrap := 0, m.wrap && m.ready && m.content != "" && width != m.viewport.Width()
+	if rewrap {
+		top = m.topLine() // keep the same line at the top at the new width
+	}
 	m.Base.SetSize(width, height)
 
 	// Initialize or resize viewport
@@ -638,6 +657,9 @@ func (m Model) SetSize(width, height int) Model {
 	// Re-render content to fit new width
 	if m.content != "" {
 		m.viewport.SetContent(m.renderContent())
+	}
+	if rewrap {
+		m.viewport.SetYOffset(m.rowOfLine(top))
 	}
 
 	return m
@@ -733,7 +755,7 @@ func (m *Model) scrollToCurrentMatch() {
 		return
 	}
 
-	line := m.matchLines[m.currentMatch]
+	line := m.rowOfMatch(m.matchLines[m.currentMatch])
 	// Scroll so the match is roughly centered
 	targetLine := line - m.viewport.Height()/2
 	if targetLine < 0 {
@@ -815,6 +837,9 @@ func (m Model) screenToTextPosition(x, y int) (line, col int) {
 		col = 0
 	}
 
+	if m.wrap {
+		return m.wrappedPosition(line, col)
+	}
 	return line, col
 }
 

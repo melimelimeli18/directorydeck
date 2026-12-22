@@ -132,6 +132,11 @@ func deckCommands() []deckCommand {
 			run:      pressKey(tea.KeyPressMsg{Code: 't', Mod: tea.ModAlt}),
 		},
 		{
+			id: "wrap", title: "Wrap long lines to the panel width (on/off)", keyLabel: "Alt+Z",
+			keywords: []string{"word wrap", "unwrap", "bungkus", "lipat", "baris panjang"},
+			run:      pressKey(tea.KeyPressMsg{Code: 'z', Mod: tea.ModAlt}),
+		},
+		{
 			id: "wider", title: "Make the file list wider", keyLabel: "Alt+]",
 			keywords: []string{"resize", "panel", "lebar"},
 			run:      pressKey(tea.KeyPressMsg{Code: ']', Mod: tea.ModAlt}),
@@ -346,6 +351,14 @@ func (m Model) deckGitEmptyText() string {
 	return "No changes. Everything is committed. F6 shows past commits."
 }
 
+// deckWrapHint is the word wrap part of the viewer's bottom hints.
+func (m Model) deckWrapHint() string {
+	if m.content.Wrap() {
+		return "  alt+z:unwrap"
+	}
+	return "  alt+z:wrap"
+}
+
 // deckBarCommandAt returns the command under screen column x of the bar.
 func (m Model) deckBarCommandAt(x int) (string, bool) {
 	_, boxes := m.deckBarLayout(m.layout.TotalWidth - 2)
@@ -404,6 +417,7 @@ func (m Model) renderDeckHelp() string {
 		"",
 		head.Render("Layout"),
 		row("Alt+[  Alt+]", "Make the file list narrower or wider"),
+		row("Alt+Z", "Wrap long lines on or off"),
 		row("Alt+T", "Change theme"),
 		row("Alt+3", "Show or hide a terminal"),
 		"",

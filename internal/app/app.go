@@ -180,6 +180,7 @@ func NewWithOptions(opts Options) Model {
 	if opts.Deck {
 		keys = deckKeyMap(keys)
 		restoreAI = false // dk has no AI pane; agents run in Herdr
+		contentPane = contentPane.SetWrap(savedState.WordWrap)
 	}
 
 	return Model{
@@ -518,6 +519,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.deck && m.isGitRepo && msg.String() == "f6" {
 			return m.openHistory()
+		}
+		if m.deck && msg.String() == "alt+z" {
+			m.content = m.content.SetWrap(!m.content.Wrap())
+			return m, nil
 		}
 		if m.deck && msg.String() == "f5" {
 			return m.openFind()
@@ -1263,6 +1268,9 @@ func (m Model) renderRightPanel() string {
 		case content.ModeDiff:
 			bottomHints = "↑↓:scroll"
 		}
+		if m.deck {
+			bottomHints += m.deckWrapHint()
+		}
 	}
 
 	// Build panel options using sources info for dual-header support
@@ -1847,6 +1855,7 @@ func (m Model) saveState() {
 		CompactIndent:    m.fileTree.CompactIndent(),
 		AICommand:        m.aiCommand,
 		AIArgs:           m.aiArgs,
+		WordWrap:         m.content.Wrap(),
 	}
 	// Ignore errors - state persistence is best-effort
 	_ = state.Save(s)

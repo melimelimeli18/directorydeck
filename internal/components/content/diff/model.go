@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/avitaltamir/vibecommander/internal/components"
+	"github.com/avitaltamir/vibecommander/internal/softwrap"
 	"github.com/avitaltamir/vibecommander/internal/theme"
 )
 
@@ -29,6 +30,7 @@ type Model struct {
 	diff     string
 	ready    bool
 	err      error
+	wrap     bool // word wrap
 
 	theme *theme.Theme
 }
@@ -196,6 +198,10 @@ func (m Model) renderDiff() string {
 			styledLine = ""
 		}
 
+		if m.wrap {
+			styledLine = strings.Join(softwrap.Wrap(styledLine, line, m.wrapWidth()), "\n    "+sep)
+		}
+
 		result.WriteString(lineNum)
 		result.WriteString(sep)
 		result.WriteString(styledLine)
@@ -254,6 +260,8 @@ func (m Model) Blur() Model {
 
 // SetSize updates the component's dimensions.
 func (m Model) SetSize(width, height int) Model {
+	top := m.topLine()
+	rewrap := m.wrap && m.ready && m.diff != "" && width != m.viewport.Width()
 	m.Base.SetSize(width, height)
 
 	if !m.ready {
@@ -272,8 +280,44 @@ func (m Model) SetSize(width, height int) Model {
 	if m.diff != "" {
 		m.viewport.SetContent(m.renderDiff())
 	}
+	if rewrap {
+		m.viewport.SetYOffset(m.rowOfLine(top))
+	}
 
 	return m
+}
+
+// SetWrap turns word wrap on or off and keeps the same line at the top.
+func (m Model) SetWrap(on bool) Model {
+	if m.wrap == on {
+		return m
+	}
+	top := m.topLine()
+	m.wrap = on
+	if m.ready && m.diff != "" {
+		m.viewport.SetXOffset(0)
+		m.viewport.SetContent(m.renderDiff())
+		m.viewport.SetYOffset(m.rowOfLine(top))
+	}
+	return m
+}
+
+// wrapWidth is the room for text next to the line numbers ("1234 │ ").
+func (m Model) wrapWidth() int { return max(m.viewport.Width()-7, 1) }
+
+func (m Model) topLine() int {
+	if !m.wrap {
+		return m.viewport.YOffset()
+	}
+	line, _ := softwrap.LineAt(strings.Split(m.diff, "\n"), m.viewport.YOffset(), m.wrapWidth())
+	return line
+}
+
+func (m Model) rowOfLine(line int) int {
+	if !m.wrap {
+		return line
+	}
+	return softwrap.RowOf(strings.Split(m.diff, "\n"), line, m.wrapWidth())
 }
 
 // ScrollPercent returns the current scroll position as a percentage (0-100).

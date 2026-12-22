@@ -29,6 +29,8 @@ type State struct {
 	AICommand string `json:"ai_command,omitempty"`
 	// AIArgs are additional arguments for the AI command
 	AIArgs []string `json:"ai_args,omitempty"`
+	// WordWrap wraps long lines in the viewer (dk only)
+	WordWrap bool `json:"word_wrap,omitempty"`
 }
 
 // DefaultState returns the default state for first run.

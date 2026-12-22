@@ -224,3 +224,25 @@ func TestDeckGitPanelEmptyState(t *testing.T) {
 		assert.NotContains(t, ansi.Strip(m.renderLeftPanel()), "No changes")
 	})
 }
+
+func TestDeckWordWrap(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("USERPROFILE", t.TempDir())
+	altZ := tea.KeyPressMsg{Code: 'z', Mod: tea.ModAlt}
+
+	m := readyDeck(t, 120, 40)
+	require.False(t, m.content.Wrap())
+	nm, _ := m.Update(altZ)
+	m = nm.(Model)
+	assert.True(t, m.content.Wrap())
+
+	m.saveState()
+	assert.True(t, readyDeck(t, 120, 40).content.Wrap(), "remembered next time")
+
+	nm, _ = m.Update(altZ)
+	assert.False(t, nm.(Model).content.Wrap())
+
+	assert.Contains(t, ansi.Strip(m.renderDeckHelp()), "Alt+Z")
+	nm, _ = New().Update(altZ)
+	assert.False(t, nm.(Model).content.Wrap(), "vc has no word wrap")
+}
