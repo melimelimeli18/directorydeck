@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-dark.svg">
+    <img width="96" alt="DirectoryDeck logo: the letters d and k sharing one stem" src="docs/logo/logo-light.svg">
+  </picture>
+</p>
+
 <h1 align="center">DirectoryDeck</h1>
 
 <p align="center">
