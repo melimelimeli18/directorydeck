@@ -45,15 +45,21 @@ jobs:
 
           # Linux
           GOOS=linux GOARCH=amd64 go build -ldflags "$LDFLAGS" -o dist/vc-linux-amd64 ./cmd/vc
+          GOOS=linux GOARCH=amd64 go build -ldflags "$LDFLAGS" -o dist/dk-linux-amd64 ./cmd/dk
           GOOS=linux GOARCH=arm64 go build -ldflags "$LDFLAGS" -o dist/vc-linux-arm64 ./cmd/vc
+          GOOS=linux GOARCH=arm64 go build -ldflags "$LDFLAGS" -o dist/dk-linux-arm64 ./cmd/dk
 
           # macOS
           GOOS=darwin GOARCH=amd64 go build -ldflags "$LDFLAGS" -o dist/vc-darwin-amd64 ./cmd/vc
+          GOOS=darwin GOARCH=amd64 go build -ldflags "$LDFLAGS" -o dist/dk-darwin-amd64 ./cmd/dk
           GOOS=darwin GOARCH=arm64 go build -ldflags "$LDFLAGS" -o dist/vc-darwin-arm64 ./cmd/vc
+          GOOS=darwin GOARCH=arm64 go build -ldflags "$LDFLAGS" -o dist/dk-darwin-arm64 ./cmd/dk
 
           # Windows
           GOOS=windows GOARCH=amd64 go build -ldflags "$LDFLAGS" -o dist/vc-windows-amd64.exe ./cmd/vc
+          GOOS=windows GOARCH=amd64 go build -ldflags "$LDFLAGS" -o dist/dk-windows-amd64.exe ./cmd/dk
           GOOS=windows GOARCH=arm64 go build -ldflags "$LDFLAGS" -o dist/vc-windows-arm64.exe ./cmd/vc
+          GOOS=windows GOARCH=arm64 go build -ldflags "$LDFLAGS" -o dist/dk-windows-arm64.exe ./cmd/dk
 
           # Checksums
           cd dist
@@ -66,9 +72,15 @@ jobs:
           generate_release_notes: true
           files: |
             dist/vc-linux-amd64
+            dist/dk-linux-amd64
             dist/vc-linux-arm64
+            dist/dk-linux-arm64
             dist/vc-darwin-amd64
+            dist/dk-darwin-amd64
             dist/vc-darwin-arm64
+            dist/dk-darwin-arm64
             dist/vc-windows-amd64.exe
+            dist/dk-windows-amd64.exe
             dist/vc-windows-arm64.exe
+            dist/dk-windows-arm64.exe
             dist/checksums.txt
