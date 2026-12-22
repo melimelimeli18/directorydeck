@@ -33,6 +33,7 @@ var Version = "dev"
 type GitStatusMsg struct {
 	Status *git.Status
 	IsRepo bool
+	Err    error // reading the status failed; used by dk only
 }
 
 // FileChangeMsg is sent when the file system changes
@@ -108,7 +109,8 @@ type Model struct {
 	commitInput      textinput.Model // Commit message text input
 
 	// DirectoryDeck mode (dk): visible F-key action bar, no AI pane
-	deck bool
+	deck         bool
+	gitStatusErr error // last git status read failed (dk only)
 
 	// Command palette (dk only)
 	showPalette  bool
@@ -308,8 +310,8 @@ func (m Model) refreshGitStatus() tea.Cmd {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		status, _ := m.gitProvider.GetStatus(ctx)
-		return GitStatusMsg{Status: status, IsRepo: true}
+		status, err := m.gitProvider.GetStatus(ctx)
+		return GitStatusMsg{Status: status, IsRepo: true, Err: err}
 	}
 }
 
@@ -377,6 +379,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case GitStatusMsg:
+		if m.deck {
+			// dk: a failed read is not a clean repo; keep the last known status
+			m.gitStatusErr = msg.Err
+			if msg.Err != nil {
+				return m, nil
+			}
+		}
 		// Skip update if nothing changed (reduces flickering)
 		if m.isGitRepo == msg.IsRepo && gitStatusEqual(m.gitStatus, msg.Status) {
 			return m, nil
@@ -1191,6 +1200,9 @@ func (m Model) renderLeftPanel() string {
 		BottomHints:   gitPanelHints,
 	}
 
+	if m.deck {
+		m.gitPanel = m.gitPanel.SetEmptyText(m.deckGitEmptyText())
+	}
 	gitPanel := theme.RenderPanelWithTitle(
 		m.gitPanel.View(),
 		gitPanelOpts,

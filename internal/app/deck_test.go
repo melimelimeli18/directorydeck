@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -9,6 +10,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/avitaltamir/vibecommander/internal/git"
 )
 
 func readyDeck(t *testing.T, width, height int) Model {
@@ -184,4 +187,40 @@ func (m Model) deckBarCommandsShown() []deckCommand {
 		out = append(out, c)
 	}
 	return out
+}
+
+func TestDeckGitPanelEmptyState(t *testing.T) {
+	open := func(m Model) string {
+		m.isGitRepo = true
+		nm, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyF4})
+		return ansi.Strip(nm.(Model).renderLeftPanel())
+	}
+	update := func(m Model, msg tea.Msg) Model {
+		nm, _ := m.Update(msg)
+		return nm.(Model)
+	}
+
+	t.Run("not read yet", func(t *testing.T) {
+		assert.Contains(t, open(readyDeck(t, 160, 40)), "Reading changes…")
+	})
+
+	t.Run("clean repo says so", func(t *testing.T) {
+		m := update(readyDeck(t, 160, 40), GitStatusMsg{Status: git.NewStatus(), IsRepo: true})
+		assert.Contains(t, open(m), "No changes. Everything is")
+	})
+
+	t.Run("a failed read never claims the repo is clean", func(t *testing.T) {
+		m := update(readyDeck(t, 160, 40), GitStatusMsg{Status: git.NewStatus(), IsRepo: true, Err: errors.New("timeout")})
+		screen := open(m)
+		assert.NotContains(t, screen, "No changes")
+		assert.Contains(t, screen, "Couldn't read the changes")
+	})
+
+	t.Run("vc panel stays blank", func(t *testing.T) {
+		m := New()
+		nm, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+		m = update(nm.(Model), GitStatusMsg{Status: git.NewStatus(), IsRepo: true})
+		m.gitPanelVisible = true
+		assert.NotContains(t, ansi.Strip(m.renderLeftPanel()), "No changes")
+	})
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/avitaltamir/vibecommander/internal/components"
 	"github.com/avitaltamir/vibecommander/internal/git"
 	"github.com/avitaltamir/vibecommander/internal/theme"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // Messages
@@ -90,6 +91,7 @@ type Model struct {
 	entries   []FileEntry // Sorted list of file entries
 	cursor    int
 	offset    int
+	emptyText string // shown when there are no entries; "" leaves the panel blank
 
 	keys  KeyMap
 	theme *theme.Theme
@@ -270,6 +272,15 @@ func (m Model) View() string {
 		lines = append(lines, line)
 	}
 
+	if len(m.entries) == 0 && m.emptyText != "" {
+		textStyle := lipgloss.NewStyle().Foreground(theme.MutedLavender)
+		for _, l := range strings.Split(ansi.Wrap(m.emptyText, max(w-4, 1), ""), "\n") {
+			if len(lines) < viewportHeight {
+				lines = append(lines, " "+textStyle.Render(l))
+			}
+		}
+	}
+
 	// Fill remaining space with empty lines
 	for len(lines) < viewportHeight {
 		lines = append(lines, strings.Repeat(" ", w-2))
@@ -332,6 +343,12 @@ func (m Model) renderEntry(entry FileEntry, selected bool) string {
 
 	coloredIndicator := statusStyle.Render(statusIndicator)
 	return coloredIndicator + " " + statusCode + " " + path + strings.Repeat(" ", max(0, contentWidth-lineLen))
+}
+
+// SetEmptyText sets the text shown when there are no changed files.
+func (m Model) SetEmptyText(s string) Model {
+	m.emptyText = s
+	return m
 }
 
 // SetGitStatus updates the git status and rebuilds the file list.

@@ -104,7 +104,7 @@ func deckCommands() []deckCommand {
 			id: "find", title: "Search text in all files", short: "Find", keyLabel: "F5",
 			keywords: []string{"grep", "find in files", "content", "text", "cari teks", "isi"},
 			inBar:    always, active: func(m Model) bool { return m.showFind },
-			run:      func(m Model) (tea.Model, tea.Cmd) { return m.openFind() },
+			run: func(m Model) (tea.Model, tea.Cmd) { return m.openFind() },
 		},
 		{
 			id: "search", title: "Search files by name", keyLabel: "/",
@@ -327,6 +327,17 @@ func (m Model) deckBranchInfo() string {
 		s += lipgloss.NewStyle().Foreground(theme.NeonRed).Render(" ↓" + itoa(m.gitStatus.Behind))
 	}
 	return s
+}
+
+// deckGitEmptyText explains why the Git panel lists no files.
+func (m Model) deckGitEmptyText() string {
+	switch {
+	case m.gitStatusErr != nil:
+		return "Couldn't read the changes. Trying again…"
+	case m.gitStatus == nil:
+		return "Reading changes…"
+	}
+	return "No changes. Everything is committed."
 }
 
 // deckBarCommandAt returns the command under screen column x of the bar.
