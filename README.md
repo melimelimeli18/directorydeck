@@ -54,7 +54,7 @@ DirectoryDeck (the command is `dk`) sits in a terminal pane next to your agent, 
   </tr>
 </table>
 
-Also included: pull requests (see below), word wrap (<kbd>Alt+Z</kbd>), a built-in terminal (<kbd>Alt+3</kbd>) and full mouse support.
+Also included: previews of Markdown files, pictures and PDF files (<kbd>Alt+V</kbd>, the button appears when you open one), pull requests (see below), word wrap (<kbd>Alt+Z</kbd>), a built-in terminal (<kbd>Alt+3</kbd>) and full mouse support.
 
 ## Use case: is this pull request ready?
 
@@ -135,6 +135,7 @@ You don't need this table. The bar, `Ctrl+P` and `F1` show the same things insid
 | `Space` | Stage or unstage the selected file |
 | `c` | Commit staged files (Git panel) |
 | `/` | Search file names, or text in the open file |
+| `Alt+V` | Preview the open Markdown file, picture or PDF |
 | `Alt+Z` | Wrap long lines |
 | `Alt+3` | Show or hide a terminal |
 | `Alt+T` | Change theme |

@@ -142,6 +142,9 @@ type Model struct {
 	prs     prState
 	sync    syncState
 
+	// Preview of Markdown, pictures and PDF files (dk only)
+	preview previewState
+
 	// Where the focus goes when search or history closes (dk only)
 	sideReturn PanelID
 }
@@ -548,6 +551,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.content = m.content.SetWrap(!m.content.Wrap())
 			return m, nil
 		}
+		if msg.String() == "alt+v" && canPreview(m) {
+			return m.runDeckCommand("preview")
+		}
 		if m.deck && msg.String() == "f5" {
 			return m.toggleFind()
 		}
@@ -720,6 +726,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.showHelp = false
 			return m, nil
 		}
+		if m.focus == PanelContent && m.previewCovers() {
+			return m.handlePreviewKey(msg)
+		}
 
 	case FocusMsg:
 		var focusCmd tea.Cmd
@@ -833,13 +842,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case findResultMsg:
 		return m.applyFindResult(msg), nil
 
+	case previewLoadedMsg:
+		return m.applyPreview(msg), nil
+
 	case content.OpenFileAtMsg:
+		m, _ = m.openForPreview(msg.Path)
 		var cmd tea.Cmd
 		m.content, cmd = m.content.Update(msg)
 		return m, cmd
 
 	case content.OpenFileMsg:
 		m = m.hideSidePanel() // the viewer takes the right side back
+		var shown bool
+		if m, shown = m.openForPreview(msg.Path); shown {
+			return m, nil
+		}
 		// Route to content pane
 		var cmd tea.Cmd
 		m.content, cmd = m.content.Update(msg)
@@ -921,6 +938,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if targetPanel == PanelContent && m.sidePanelOpen() {
 				return m.sidePanelClick(mouse.X, mouse.Y)
 			}
+			if targetPanel == PanelContent && m.previewCovers() {
+				return m.previewClick()
+			}
 
 			// Check for header click on content panel to switch sources
 			if targetPanel == PanelContent && m.content.HasMultipleSources() {
@@ -1000,6 +1020,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		if mouse := msg.Mouse(); m.sidePanelOpen() && m.panelAtPosition(mouse.X, mouse.Y) == PanelContent {
 			return m.sidePanelWheel(msg), nil
+		}
+		if mouse := msg.Mouse(); m.previewCovers() && m.panelAtPosition(mouse.X, mouse.Y) == PanelContent {
+			return m.previewWheel(msg), nil
 		}
 		// Route wheel events to the appropriate panel for scrolling
 		cmd := m.routeMouseToPanel(msg)
@@ -1124,8 +1147,12 @@ func (m Model) View() tea.View {
 			ScrollPercent: scrollPercent,
 		}
 
+		view := m.content.ContentView()
+		if m.previewCovers() {
+			view, opts = m.previewView(), m.previewTitle(opts)
+		}
 		panel := theme.RenderPanelWithTitle(
-			m.content.ContentView(),
+			view,
 			opts,
 			m.width,
 			m.height-1,
@@ -1301,8 +1328,13 @@ func (m Model) renderRightPanel() string {
 	sources := m.content.SourcesInfo()
 	opts := m.buildContentPanelOpts(sources, bottomHints)
 
+	view := m.content.ContentView()
+	if m.previewCovers() {
+		view, opts = m.previewView(), m.previewTitle(opts)
+	}
+
 	return theme.RenderPanelWithTitle(
-		m.content.ContentView(),
+		view,
 		opts,
 		m.layout.RightWidth,
 		m.layout.MainHeight,

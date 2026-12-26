@@ -81,6 +81,12 @@ type (
 		Highlight string
 	}
 
+	// ShowPathMsg makes a file the current one without loading it. Used for
+	// files that can't be read as text; the app draws them itself.
+	ShowPathMsg struct {
+		Path string
+	}
+
 	// LaunchAIMsg requests launching the AI assistant.
 	LaunchAIMsg struct {
 		Command string   // e.g., "claude"
@@ -224,6 +230,17 @@ func (m Model) Update(msg tea.Msg) (Model, tea.Cmd) {
 			m.ensureActiveComponentSized()
 		}
 		return m, viewer.LoadFileAt(msg.Path, msg.Line, msg.Highlight)
+
+	case ShowPathMsg:
+		m.currentPath = msg.Path
+		m.hasFileContent = true
+		if m.mode != ModeViewer {
+			m.lastMode = m.mode
+			m.mode = ModeViewer
+			m.ensureActiveComponentSized()
+		}
+		m.viewer.SetContent("")
+		return m, nil
 
 	case LaunchAIMsg:
 		if m.mode != ModeAI {

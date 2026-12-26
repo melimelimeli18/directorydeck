@@ -80,6 +80,12 @@ func deckCommands() []deckCommand {
 			run: pressKey(tea.KeyPressMsg{Code: tea.KeyF3}),
 		},
 		{
+			id: "preview", title: "Preview this file, or go back to its text", short: "Preview", keyLabel: "Alt+V",
+			keywords: []string{"markdown", "image", "picture", "pdf", "render", "gambar", "foto", "pratinjau", "tampilan"},
+			enabled:  canPreview, inBar: canPreview, active: func(m Model) bool { return m.preview.on },
+			run: func(m Model) (tea.Model, tea.Cmd) { return m.togglePreview() },
+		},
+		{
 			id: "git", title: "Show or hide the Git panel", short: "Git", keyLabel: "F4",
 			keywords: []string{"changes", "status", "diff", "perubahan"},
 			enabled:  inRepo, inBar: inRepo, active: func(m Model) bool { return m.gitPanelVisible },
@@ -253,6 +259,7 @@ func (m Model) renderDeckHelp() string {
 		row("F2", "Go to the file list"),
 		row("Enter", "Open the selected file"),
 		row("F3", "Go to the viewer (press again for full screen)"),
+		row("Alt+V", "Preview the open Markdown file, picture or PDF"),
 		row("F5", "Search text in all files (results open at the line)"),
 		row("/", "Search file names, or text inside the open file"),
 		"",
