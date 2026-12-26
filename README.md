@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>See what your coding agents changed, without leaving the terminal.</b><br>
-  Files, diffs, search, commit history, pull, push and pull requests in one pane.<br>
+  Files, diffs, previews, search, commit history, pull, push and pull requests in one pane.<br>
   Every shortcut is on screen, so there is nothing to memorize.
 </p>
 
@@ -52,9 +52,13 @@ DirectoryDeck (the command is `dk`) sits in a terminal pane next to your agent, 
     <td width="50%" valign="top"><img src="docs/screenshots/pull.png" width="100%" alt="Pull preview listing two commits"><h3>Pull · <kbd>F8</kbd></h3>See which commits you will get before anything changes. If a merge is needed, <code>dk</code> tells you and stops.</td>
     <td width="50%" valign="top"><img src="docs/screenshots/push.png" width="100%" alt="Push preview listing two commits"><h3>Push · <kbd>F9</kbd></h3>See which commits will be sent, then press <kbd>Enter</kbd> to send or <kbd>Esc</kbd> to cancel. Never forces.</td>
   </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/screenshots/preview.png" width="100%" alt="A Markdown file shown with headings, a list, a table and colored code"><h3>Preview Markdown · <kbd>Alt+V</kbd></h3>Read plans and notes with headings, lists, tables and colored code. Click Preview in the bar, and press <kbd>Esc</kbd> to go back.</td>
+    <td width="50%" valign="top"><img src="docs/screenshots/preview-picture.png" width="100%" alt="The DirectoryDeck logo drawn with colored blocks"><h3>Preview pictures and PDF files · <kbd>Alt+V</kbd></h3>Pictures are drawn with colored blocks, so small details are lost. PDF files show their text page by page.</td>
+  </tr>
 </table>
 
-Also included: previews of Markdown files, pictures and PDF files (<kbd>Alt+V</kbd>, the button appears when you open one), pull requests (see below), word wrap (<kbd>Alt+Z</kbd>), a built-in terminal (<kbd>Alt+3</kbd>) and full mouse support.
+Also included: pull requests (see below), word wrap (<kbd>Alt+Z</kbd>), a built-in terminal (<kbd>Alt+3</kbd>) and full mouse support.
 
 ## Use case: is this pull request ready?
 
